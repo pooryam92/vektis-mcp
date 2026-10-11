@@ -25,7 +25,7 @@ dependencies = [
     "httpx>=0.28.1",
     "mcp>=1.10,<2",
     "pydantic>=2.13.5",
-    "selectolax>=0.4.11",
+    "selectolax>=1,<2",
     "uvicorn>=0.30",
 ]
 

@@ -33,7 +33,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import anyio
 import httpx
-from selectolax.parser import HTMLParser
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
 
 from ..settings import Settings
 from .constants import BASE_URL, FORM_URL, RESULTS_URL

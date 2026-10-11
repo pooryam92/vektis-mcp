@@ -69,7 +69,7 @@ from datetime import datetime
 from typing import Literal
 from urllib.parse import urljoin
 
-from selectolax.parser import HTMLParser, Node
+from selectolax.lexbor import LexborHTMLParser as HTMLParser, LexborNode as Node
 
 from ..models import (
     Adres,
