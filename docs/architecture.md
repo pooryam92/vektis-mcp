@@ -113,7 +113,9 @@ Input mapping, verified live:
 
 Validation happens before any I/O: unknown codes, location filters on the
 individual side, an empty individual query and an organisation search with no
-criterion are all input errors. Postcodes are upper-cased with spaces removed.
+criterion are all input errors. Invisible format characters (zero-width
+spaces, BOM, word joiners) are dropped first, so a query of only those is empty.
+Postcodes are upper-cased with spaces removed.
 
 Result semantics: rows are deduplicated on `(record_type, agbcode)` in source
 order, ended rows are dropped unless `include_ended`, and the remainder is sliced
@@ -164,7 +166,10 @@ bundled JSON, extracted from the search form's inline qualification table.
   I/O.
 - **Session expiry** (`419`, or `403` with Laravel's "Page Expired" body, or a
   redirect back to the search form): the transaction restarts once with a fresh
-  client.
+  client. Laravel's server-side validation also redirects the POST to the form,
+  so the form is read once more first: an input marked `is-invalid` is an
+  `InvalidInput` naming the argument and quoting the source's feedback, with no
+  restart.
 - **Retries**: transport errors, `429` and `500/502/503/504` retry with
   exponential backoff plus jitter, honouring a delta-seconds `Retry-After`, up to
   `VEKTIS_MAX_RETRIES`. Each search or record probe, pacer waits included, fits

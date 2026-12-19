@@ -169,15 +169,25 @@ def _iso_date(value: str, *, what: str) -> str:
     raise ParseError(f"{what} is not a recognized date: {raw!r}")
 
 
+def _is_element(node: Node) -> bool:
+    """False for text, comment and doctype nodes, whose lexbor tags start with "-"."""
+    return not node.tag.startswith("-")
+
+
+def _elements(node: Node) -> list[Node]:
+    """Direct child elements; `iter(include_text=False)` still yields comments."""
+    return [child for child in node.iter(include_text=False) if _is_element(child)]
+
+
 def _children(node: Node, tag: str) -> list[Node]:
     """Direct children with this tag, so nested tables cannot contribute cells."""
-    return [child for child in node.iter(include_text=False) if child.tag == tag]
+    return [child for child in _elements(node) if child.tag == tag]
 
 
 def _next_element(node: Node) -> Node | None:
-    """The next sibling element, skipping text nodes."""
+    """The next sibling element, skipping text and comment nodes."""
     sibling = node.next
-    while sibling is not None and sibling.tag == "-text":
+    while sibling is not None and not _is_element(sibling):
         sibling = sibling.next
     return sibling
 
@@ -333,6 +343,9 @@ def parse_search(page: SourcePage) -> ParsedSearchPage:
 
     if is_empty and rows:
         raise ParseError("search page shows the empty marker and result rows at once")
+    if table is not None and not rows and not is_empty:
+        # The source's zero is its "geen resultaten" page, which has no table.
+        raise ParseError("search page has a results table with no rows and no empty marker")
 
     source_total = _parse_count(search_scope)
     if is_empty and source_total is None:
@@ -493,11 +506,7 @@ def _header_type(header: Node) -> RecordType | None:
 
 
 def _header_code(header: Node) -> str:
-    codes = {
-        _text(node)
-        for node in header.css("*")
-        if not list(node.iter(include_text=False)) and _CODE_RE.fullmatch(_text(node))
-    }
+    codes = {_text(node) for node in header.css("*") if not _elements(node) and _CODE_RE.fullmatch(_text(node))}
     if len(codes) > 1:
         raise ParseError("identity header contains conflicting AGB-codes")
     if codes:
@@ -603,6 +612,11 @@ def _record_name(
     record_type: RecordType,
     breadcrumb_name: str,
 ) -> str:
+    heading = _text(header.css_first("h1"))
+    if record_type != "zorgverlener" and (heading or breadcrumb_name):
+        # Basisregistratie stays unread unless needed, so a fault there only
+        # fails a request that asks for that section.
+        return heading or breadcrumb_name
     basis_naam = ""
     section = _basisregistratie_section(tree)
     if section is not None:
@@ -610,10 +624,8 @@ def _record_name(
             if label == "Naam":
                 basis_naam = value
                 break
-    if record_type == "zorgverlener":
-        # The h1 is always empty for individuals.
-        return basis_naam or _text(header.css_first("h1"))
-    return _text(header.css_first("h1")) or breadcrumb_name or basis_naam
+    # The h1 is always empty for individuals.
+    return basis_naam or heading
 
 
 # --- detail pages: sections ------------------------------------------------
@@ -798,7 +810,7 @@ def _contact_container(tree: HTMLParser) -> Node | None:
 def _contact_block(container: Node, label: str) -> Node | None:
     """Find a contact block by its label, independent of styling classes."""
     for marker in container.css("div, h3, h4, h5, h6"):
-        if not list(marker.iter(include_text=False)) and _text(marker).casefold() == label.casefold():
+        if not _elements(marker) and _text(marker).casefold() == label.casefold():
             return marker.parent
     return None
 
@@ -880,9 +892,9 @@ def _cards_container(tree: HTMLParser, heading_text: str) -> Node | None:
 
 def _card_bodies(container: Node) -> list[Node]:
     cards = container.css("div.card > div.card-body")
-    if not cards and (list(container.iter(include_text=False)) or _text(container)):
+    if not cards and (_elements(container) or _text(container)):
         raise ParseError("nonempty card row has no recognizable cards")
-    for child in container.iter(include_text=False):
+    for child in _elements(container):
         if _text(child) and not child.css("div.card > div.card-body"):
             raise ParseError("card row contains unrecognized content")
     if len(container.css("div.card")) != len(cards):
@@ -1026,6 +1038,14 @@ def _relation_tables(tree: HTMLParser) -> list[tuple[str, tuple[str, ...], Node]
     for table in tree.css("table"):
         if not _has_ancestor_class(table, "d-md-none") and table.mem_id not in recognized:
             raise ParseError("unrecognized detail table; relations may be incomplete")
+    captions = {
+        _text(table.css_first("caption")) for table in tree.css("table") if not _has_ancestor_class(table, "d-md-none")
+    }
+    for title in tree.css("span.card-table-header__title"):
+        title_text = _text(title)
+        relation_title = title_text in _RELATION_TABLES or _is_empty_relation_caption(title_text)
+        if relation_title and title_text not in captions and not _has_ancestor_class(title, "d-md-none"):
+            raise ParseError(f"relation {title_text!r} has a title but no table")
     return tables
 
 
@@ -1048,16 +1068,27 @@ def _relaties_heading(tree: HTMLParser) -> bool:
 def _parse_relaties(tables: list[tuple[str, tuple[str, ...], Node]], as_of: date) -> Relaties:
     """Relations from their tables; `as_of` decides which count as ended."""
     relaties = Relaties()
+    parents: list[Relatie] = []
     for field, columns, table in tables:
         columns = _table_columns(table, columns)
         body = _table_body(table)
         rows = [_parse_relation_row(row, columns, as_of) for row in _children(body, "tr")]
         if field == "onderneming":
-            if rows and relaties.onderneming is None:
-                relaties.onderneming = rows[0]
+            parents.extend(rows)
         else:
             getattr(relaties, field).extend(rows)
+    relaties.onderneming = _current_parent(parents)
     return relaties
+
+
+def _current_parent(parents: list[Relatie]) -> Relatie | None:
+    """The one current parent onderneming; with none current, the latest to end."""
+    current = [parent for parent in parents if not parent.beeindigd]
+    if len(current) > 1:
+        raise ParseError(f"vestiging lists {len(current)} current parent ondernemingen")
+    if current:
+        return current[0]
+    return max(parents, key=lambda parent: parent.einde, default=None)
 
 
 def _parse_relation_row(row: Node, columns: tuple[str, ...], as_of: date) -> Relatie:

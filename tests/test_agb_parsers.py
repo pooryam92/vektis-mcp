@@ -222,6 +222,13 @@ def test_search_missing_heading_yields_null_total_but_keeps_rows() -> None:
     assert parsed.is_empty is False
 
 
+@pytest.mark.parametrize("heading", [None, "0 Zoekresultaten"])
+def test_search_table_without_rows_is_not_zero_results(heading: str | None) -> None:
+    """Zero results need the source's "geen resultaten" page, never an empty table."""
+    with pytest.raises(ParseError, match="no rows"):
+        parse_search(html_page(search_html("", heading=heading)))
+
+
 @pytest.mark.parametrize(
     "name",
     ["search_form.html", "session_expired.html"],
@@ -788,6 +795,53 @@ def test_record_vestiging_all_sections() -> None:
     assert record.erkenningen[0].nummer == "000012345678"
 
 
+def parent_row(code: str, naam: str, start: str, einde: str) -> str:
+    link = f'<a href="https://www.vektis.nl/agb-register/onderneming-{code}">'
+    return f"<tr><td>{link}{naam}</a></td><td>{link}{code}</a></td><td>{start}</td><td>{einde}</td></tr>"
+
+
+def with_parent_rows(*rows: str, keep_current: bool = True) -> tuple[SourcePage, RecordIdentity]:
+    """The vestiging page with these rows in its desktop parent table, ahead of
+    the current parent or in place of it."""
+    page, identity = identity_of("record_vestiging.html")
+    caption = '<caption class="visually-hidden">Is vestiging van onderneming</caption>'
+    body = '<tbody class="card-table__body">'
+    start = page.html.index(body, page.html.index(caption)) + len(body)
+    end = start if keep_current else page.html.index("</tbody>", start)
+    html = page.html[:start] + "".join(rows) + page.html[end:]
+    return html_page(html, url=page.url), identity
+
+
+def test_record_vestiging_parent_is_the_current_row_not_an_ended_one() -> None:
+    page, identity = with_parent_rows(parent_row("01999101", "Oude Eigenaar B.V.", "01-01-1980", "28-02-1991"))
+
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None and relaties.onderneming is not None
+    assert (relaties.onderneming.agbcode, relaties.onderneming.beeindigd) == ("01999100", False)
+
+
+def test_record_vestiging_with_two_current_parents_is_a_parse_error() -> None:
+    page, identity = with_parent_rows(parent_row("01999101", "Andere B.V.", "01-01-2020", "-"))
+
+    with pytest.raises(ParseError, match="relaties.*2 current parent ondernemingen"):
+        parse_record(page, identity, ["relaties"])
+
+
+def test_record_vestiging_with_only_ended_parents_keeps_the_latest() -> None:
+    page, identity = with_parent_rows(
+        parent_row("01999101", "Oude Eigenaar B.V.", "01-01-1980", "28-02-1991"),
+        parent_row("01999102", "Latere Eigenaar B.V.", "01-03-1991", "31-12-2019"),
+        parent_row("01999103", "Tussentijdse B.V.", "01-03-1991", "31-12-2010"),
+        keep_current=False,
+    )
+
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None and relaties.onderneming is not None
+    assert (relaties.onderneming.agbcode, relaties.onderneming.einde) == ("01999102", "2019-12-31")
+
+
 def test_record_vestiging_parent_relation_is_not_duplicated_by_the_mobile_card() -> None:
     page, identity = identity_of("record_vestiging.html")
 
@@ -886,6 +940,17 @@ def test_record_relaties_heading_without_tables_is_empty_not_unavailable() -> No
     assert record.relaties.ondernemingen == []
     assert record.relaties.arbeidsrelaties == []
     assert record.relaties.onderneming is None
+
+
+def test_record_relation_title_without_its_table_is_a_parse_error() -> None:
+    """A titled relation whose desktop table is gone was misread, not empty."""
+    page, identity = identity_of("record_vestiging.html")
+    start = page.html.index('<div class="card-table-container d-none d-md-block">')
+    end = page.html.index("</table>", start) + len("</table>")
+    html = page.html[:start] + page.html[end:]
+
+    with pytest.raises(ParseError, match="relaties.*'Is vestiging van onderneming' has a title but no table"):
+        parse_record(html_page(html, url=page.url), identity, ["relaties"])
 
 
 def test_record_absent_requested_sections_are_parse_error() -> None:
@@ -1060,3 +1125,48 @@ def test_search_cap_marker_without_a_table_is_a_parse_error() -> None:
 
     with pytest.raises(ParseError, match="render-cap marker but no results table"):
         parse_search(page)
+
+
+def onderneming_with(old: str, new: str) -> tuple[SourcePage, RecordIdentity]:
+    page, identity = identity_of("record_onderneming.html")
+    assert page.html.count(old) >= 1
+    return html_page(page.html.replace(old, new, 1), url=page.url), identity
+
+
+def test_html_comment_between_contact_label_and_value_is_skipped() -> None:
+    page, identity = onderneming_with(
+        '<h4 class="h6 mb-2">Algemeen</h4>\n                                        <div class="text-nowrap">info@',
+        '<h4 class="h6 mb-2">Algemeen</h4><!-- c --><div class="text-nowrap">info@',
+    )
+
+    contact = parse_record(page, identity, ["contact"]).contact
+
+    assert contact is not None
+    assert contact.email == "info@praktijkvoorbeeld.example"
+
+
+def test_html_comment_between_card_heading_and_row_is_skipped() -> None:
+    page, identity = onderneming_with(
+        '<h3 class="h4">Mijn kwalificaties</h3>\n            </div>',
+        '<h3 class="h4">Mijn kwalificaties</h3>\n            </div><!-- cards -->',
+    )
+
+    assert [k.code for k in parse_record(page, identity, ["kwalificaties"]).kwalificaties or []] == ["0100"]
+
+
+def test_card_row_holding_only_a_comment_is_empty() -> None:
+    page, identity = identity_of("record_onderneming.html")
+    start = page.html.index('<div class="row g-4" >', page.html.index("Mijn erkenningen"))
+    end = page.html.index("            </div></div>", start) + len("            </div>")
+    html = page.html[:start] + '<div class="row g-4"><!-- empty --></div>' + page.html[end:]
+
+    assert parse_record(html_page(html, url=page.url), identity, ["erkenningen"]).erkenningen == []
+
+
+def test_html_comment_in_the_identity_header_is_ignored() -> None:
+    page, _, _ = detail_page("record_onderneming.html")
+    # Restyled so only the leaf-node search finds the code, which the comment must not defeat.
+    html = page.html.replace('<div class="h4 mb-0">\n', '<div class="h3"><!-- code -->\n', 1)
+    assert html != page.html
+
+    assert parse_record_identity(html_page(html, url=page.url), "onderneming", "01999100").agbcode == "01999100"

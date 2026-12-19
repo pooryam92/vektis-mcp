@@ -155,10 +155,13 @@ async def test_two_http_sessions_share_one_paced_request_sequence(tmp_path: Path
     assert min(gaps) >= interval * 0.9, gaps
 
 
-def _initialize(url: str, host_header: str) -> httpx.Response:
+def _initialize(url: str, host_header: str, origin: str | None = None) -> httpx.Response:
+    headers = {"host": host_header, "accept": "application/json, text/event-stream"}
+    if origin is not None:
+        headers["origin"] = origin
     return httpx.post(
         url,
-        headers={"host": host_header, "accept": "application/json, text/event-stream"},
+        headers=headers,
         json={
             "jsonrpc": "2.0",
             "id": 1,
@@ -186,6 +189,16 @@ def test_http_on_loopback_rejects_foreign_host_headers(tmp_path: Path) -> None:
         local = _initialize(url, url.split("/")[2])
 
     assert foreign.status_code == 421
+    assert local.status_code == 200, local.text
+
+
+def test_http_on_loopback_rejects_foreign_origin_headers(tmp_path: Path) -> None:
+    with http_server(tmp_path) as url:
+        local_host = url.split("/")[2]
+        foreign = _initialize(url, local_host, origin="https://attacker.example")
+        local = _initialize(url, local_host, origin=f"http://{local_host}")
+
+    assert foreign.status_code == 403
     assert local.status_code == 200, local.text
 
 

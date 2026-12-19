@@ -25,7 +25,11 @@ prefix.
   leading zeros included, e.g. '01000451' (got '1000451')`. Input schemas set
   `additionalProperties: false`.
 - **Other input errors** are the bare message, e.g. `Unknown kwalificatie codes
-  for zorgverlener: 9999.`
+  for zorgverlener: 9999.` That includes a value Vektis's own form validation
+  rejects: `Vektis rejected plaats: 'Het veld plaats bevat een ongeldig
+  formaat.'` followed by a hint. It names the argument and quotes the source,
+  never the value. The register rejects apostrophes and accented letters in
+  `plaats`; search part of the name instead ("Hertogenbosch").
 - **Source failures** are prefixed so a client can tell them apart without
   parsing prose:
 
@@ -77,13 +81,16 @@ Both search tools return the same shape:
 | `results` | Candidates, not confirmed identities. Each has `record_type`, `naam`, `agbcode`, `adres`, `postcode`, `plaats`, `einddatum` and `source_url`. Names of individuals are initials only. |
 | `returned_count` | Rows returned after local filtering and the limit |
 | `source_total` | The source's own match count before local filtering. `0` for its "geen resultaten" page, null when the page had no count. |
-| `ended_hidden` | Rows dropped because they have an `einddatum` and `include_ended` is false. `results: []` with `ended_hidden: 1` means the only match has ended. |
+| `ended_hidden` | Rows dropped because they have an `einddatum` and `include_ended` is false. `results: []` with `ended_hidden: 1` means the only match has ended. With `source_truncated`, it counts only the rendered rows. |
 | `applied_filters` | The normalized inputs that were actually sent. Only organisation search has `plaats`, `postcode` and `kvknummer`. |
 | `has_more` | More matching rows were seen and dropped at `limit` |
 | `source_truncated` | The source's 500-row render cap hid matches that were never seen. Narrow the search. |
 
 Neither flag implies pagination; there is none. `limit` ranges from 1 to 500.
-Location filters apply only to organisations.
+Location filters apply only to organisations. A text value the source leaves
+blank (a row's `adres`, `postcode`, `plaats` or `einddatum`) is an empty string
+`""`, never null; the same holds in records (`status.einde`, a relation's `rol`
+and `adres`, an erkenning's `nummer`).
 
 ## `agb_get_record`
 
@@ -112,13 +119,15 @@ from one page, so asking for more costs no extra requests.
 | `basisregistratie` | `naam`, `handelsnamen`; for people also `geboortenaam`, `geslacht`, `academische_titel` |
 | `contact` | `adressen`, `telefoon`, `email`. Organisations only; listed in `unavailable_sections` for a zorgverlener. |
 | `kwalificaties` | `code`, `naam`, `start`, `einde` |
-| `erkenningen` | `naam`, `nummer`, `start`, `einde`: BIG-registratie, Inschrijving handelsregister (the KvK-nummer), WTZA meldplicht |
-| `relaties` | linked `zorgverleners`, `vestigingen`, `ondernemingen`, `arbeidsrelaties`, and for a vestiging its parent `onderneming` |
+| `erkenningen` | `naam`, `nummer`, `start`, `einde`, e.g. BIG-registratie, Inschrijving handelsregister (the KvK-nummer), WTZA meldplicht, RIBIZ Fysiotherapeuten. `nummer` is `""` when the card shows none. |
+| `relaties` | linked `zorgverleners`, `vestigingen`, `ondernemingen`, `arbeidsrelaties`, and for a vestiging its current parent `onderneming` |
 
 Each relation has `naam`, `agbcode`, `rol`, `adres` (only on an onderneming's
 vestigingen, as `straat, postcode plaats`), `start`, `einde` and `beeindigd`
 (true when `einde` is on or before the date of retrieval). Ended relations are
-listed too. A relation with no entries is an empty list.
+listed too. A relation with no entries is an empty list. A vestiging's
+`onderneming` is its one current parent; if every parent has ended it is the
+one that ended last, and two current parents are a `parse_error`.
 
 A found record always carries `record_type`, `agbcode`, `naam`, `status`
 (`start`, `einde`, `beeindigd`), `source_url`, a timezone-aware `retrieved_at`,

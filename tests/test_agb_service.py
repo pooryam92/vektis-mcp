@@ -241,6 +241,24 @@ def test_criteria_requires_a_query_for_individuals(query: str | None) -> None:
         build_search_criteria("zorgverlener", query=query)
 
 
+INVISIBLE = ["\u200b", "\ufeff", "\u2060", "\u200c\u200d", " \u200b "]
+
+
+@pytest.mark.parametrize("query", INVISIBLE)
+def test_criteria_invisible_only_query_is_no_query(query: str) -> None:
+    """The schema's \\S pattern lets these through; the source would get a blank search."""
+    with pytest.raises(InvalidInput, match="query is required"):
+        build_search_criteria("zorgverlener", query=query)
+    with pytest.raises(InvalidInput, match="at least one criterion"):
+        build_search_criteria("organisatie", query=query, plaats=query)
+
+
+def test_criteria_drops_invisible_characters_inside_values() -> None:
+    criteria = build_search_criteria("organisatie", query="Prak\u200btijk", plaats="\ufeffAssen")
+
+    assert (criteria.query, criteria.plaats) == ("Praktijk", "Assen")
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -725,6 +743,25 @@ async def test_get_record_all_sections_on_an_onderneming() -> None:
     assert [e.nummer for e in record.erkenningen or []] == ["12345678", ""]
     assert record.relaties is not None
     assert len(source.requests) == 1
+
+
+async def test_get_record_onderneming_name_needs_no_basisregistratie() -> None:
+    """The h1 names an organisation; an unread section must not fail the lookup."""
+    broken = RECORD_ONDERNEMING.replace(
+        '<dt class="fw-normal mb-0">Handelsnaam</dt>',
+        '<dt class="fw-normal mb-0">Handelsnaam</dt><dt class="fw-normal mb-0">Extra</dt>',
+        1,
+    )
+    assert broken != RECORD_ONDERNEMING
+    service, _, _ = build(records({record_url("onderneming", "01999100"): (200, broken)}))
+
+    record = (await service.get_record("01999100", "onderneming", [])).record
+
+    assert record is not None
+    assert record.naam == "Praktijk Voorbeeld B.V."
+    # Asking for the broken section still fails, naming it.
+    with pytest.raises(ParseError, match="basisregistratie"):
+        await service.get_record("01999100", "onderneming", ["basisregistratie"])
 
 
 async def test_get_record_rejects_non_ascii_digits() -> None:

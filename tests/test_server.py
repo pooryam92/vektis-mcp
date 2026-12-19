@@ -322,6 +322,27 @@ async def test_vektis_block_page_is_source_blocked_not_a_parse_error() -> None:
     assert len(requests) == 2
 
 
+async def test_source_side_validation_reaches_the_client_as_an_input_error() -> None:
+    """Live 2026-12-19: Vektis bounces a plaats with an apostrophe back to the form."""
+    form_gets = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal form_gets
+        if request.method == "GET" and str(request.url) == FORM_URL:
+            form_gets += 1
+            return httpx.Response(200, html=FORM_HTML if form_gets == 1 else fixture("search_form_invalid.html"))
+        if request.method == "POST":
+            return httpx.Response(302, headers={"location": FORM_URL})
+        raise AssertionError(f"unexpected request {request.method} {request.url}")
+
+    async with connected(handler) as client:
+        result = await call(client, "agb_search_organisaties", {"plaats": "'s-Hertogenbosch"})
+
+    assert result.is_error is True
+    assert text_of(result).startswith("Vektis rejected plaats: 'Het veld plaats bevat een ongeldig formaat.'")
+    assert form_gets == 2
+
+
 async def test_unparseable_page_is_a_tool_error() -> None:
     async with connected(searching("<html><body>Onderhoud</body></html>")) as client:
         result = await call(client, "agb_search_zorgverleners", {"query": "01999"})

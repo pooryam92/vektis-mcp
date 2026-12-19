@@ -100,9 +100,9 @@ uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp --transport st
 claude mcp add --transport http vektis http://127.0.0.1:8000/mcp
 ```
 
-The default bind is `127.0.0.1:8000`. On a loopback bind, requests with a
-foreign `Host` or `Origin` header are refused with 421; a bind to another
-address such as `0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy
+The default bind is `127.0.0.1:8000`. On a loopback bind, a request with a
+foreign `Host` header is refused with 421 and one with a foreign `Origin` with
+403; a bind to another address such as `0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy
 that forwards its public hostname, allow it with
 `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Before exposing the server,
 put HTTPS, authentication and request limits in front of it. All HTTP sessions
@@ -132,9 +132,9 @@ All optional, set as environment variables (the `env` block of a client config).
 | --- | --- | --- |
 | `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, per process |
 | `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
-| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout |
+| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout plus twice the interval (a search is three paced requests) |
 | `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
-| `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis |
+| `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis; printable ASCII only |
 
 Bad values stop the server at startup with a one-line error on stderr. By
 default the client sends the headers of an ordinary browser visit; set
@@ -166,10 +166,14 @@ and never contain tool arguments.
 - `plaats` is a substring match ("Assen" also finds Sassenheim and Wassenaar),
   and so is `kvknummer`; `postcode` is a prefix match. Results can include rows
   whose shown address falls outside the location filter, so check the address.
+- The register rejects apostrophes and accented letters in `plaats`, so search
+  part of the name: "Hertogenbosch" for 's-Hertogenbosch, "Damw" for Damwâld.
+  Such a rejection is an input error that quotes Vektis's own message.
 - Ended registrations are left out of search results unless `include_ended` is
   true; `ended_hidden` counts the ones dropped.
 - A search is three live requests (form, POST, redirect) and a record lookup
-  one; `agb_get_record` without `record_type` probes up to four URLs. Retries
+  one; `agb_get_record` without `record_type` probes up to four URLs. A search
+  the source sends back to its form costs one more request to read why; retries
   and at most one session restart can add more; `agb_lookup_codes` and the codes
   resource make none. A site redesign can break parsing; such failures surface
   as `parse_error` tool errors, never as empty results.

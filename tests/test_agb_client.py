@@ -477,13 +477,99 @@ async def test_redirect_back_to_the_form_is_treated_as_expiry_then_unavailable()
 
     with pytest.raises(SourceUnavailable, match="twice"):
         await client.search(ZORGVERLENER)
-    # Two transactions, and no request is wasted on the form redirect target.
-    assert source.trail == [
-        ("GET", FORM_URL),
-        ("POST", RESULTS_URL),
-        ("GET", FORM_URL),
-        ("POST", RESULTS_URL),
-    ]
+    # Two transactions; each reads the form once to rule out a validation error.
+    one_transaction = [("GET", FORM_URL), ("POST", RESULTS_URL), ("GET", FORM_URL)]
+    assert source.trail == one_transaction * 2
+
+
+async def test_form_page_redirect_is_followed():
+    moved = f"{FORM_URL}?lang=nl"
+    plain = happy()
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        if str(request.url) == FORM_URL:
+            return httpx.Response(302, headers={"location": moved})
+        if str(request.url) == moved:
+            return httpx.Response(200, html=form_html())
+        return plain(request, n)
+
+    client, source, _ = build(handler)
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.status_code == 200
+    assert source.trail[:3] == [("GET", FORM_URL), ("GET", moved), ("POST", RESULTS_URL)]
+
+
+async def test_form_page_redirect_loop_is_unavailable_not_a_parse_error():
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(302, headers={"location": FORM_URL})
+
+    client, source, _ = build(handler, settings=Settings(max_retries=0))
+
+    with pytest.raises(SourceUnavailable, match="kept redirecting"):
+        await client.search(ZORGVERLENER)
+    assert len(source.requests) == 1 + MAX_REDIRECTS
+
+
+async def test_results_redirecting_back_to_the_form_is_expiry_then_unavailable():
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        url = str(request.url)
+        if request.method == "GET" and url == FORM_URL:
+            return httpx.Response(200, html=form_html(f"TOKEN{n}"))
+        if request.method == "POST":
+            return httpx.Response(302, headers={"location": f"{RESULTS_URL}#resultaten"})
+        return httpx.Response(302, headers={"location": FORM_URL})
+
+    client, source, _ = build(handler)
+
+    with pytest.raises(SourceUnavailable, match="twice"):
+        await client.search(ZORGVERLENER)
+    # The form reached through the redirect is checked as is; no extra request.
+    one_transaction = [("GET", FORM_URL), ("POST", RESULTS_URL), ("GET", RESULTS_URL), ("GET", FORM_URL)]
+    assert source.trail == one_transaction * 2
+
+
+INVALID_FORM_HTML = fixture("search_form_invalid.html")
+
+
+def rejecting_handler(rejected_form: str = INVALID_FORM_HTML):
+    """Laravel validation: the POST redirects to the form, which flags the field."""
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        url = str(request.url)
+        if request.method == "GET" and url == FORM_URL:
+            return httpx.Response(200, html=rejected_form if n > 1 else form_html())
+        if request.method == "POST" and url == RESULTS_URL:
+            return httpx.Response(302, headers={"location": FORM_URL})
+        raise AssertionError(f"unexpected request {request.method} {url}")
+
+    return handler
+
+
+async def test_source_side_validation_is_invalid_input_not_expiry():
+    client, source, _ = build(rejecting_handler())
+
+    with pytest.raises(InvalidInput) as caught:
+        await client.search(SearchCriteria(side="organisatie", plaats="Damwâld"))
+
+    message = str(caught.value)
+    assert message.startswith("Vektis rejected plaats: 'Het veld plaats bevat een ongeldig formaat.'")
+    assert "Hertogenbosch" in message
+    # Only the flagged field counts, not the static feedback text of the others.
+    assert "postcode" not in message and "query" not in message
+    assert "Damwâld" not in message  # the value itself is never echoed
+    # One transaction, no restart: the rejection would only repeat.
+    assert source.trail == [("GET", FORM_URL), ("POST", RESULTS_URL), ("GET", FORM_URL)]
+
+
+async def test_source_side_validation_names_the_tool_argument_for_agbcode():
+    flagged = INVALID_FORM_HTML.replace('class="form-control"\n', 'class="form-control is-invalid"\n', 1)
+    assert flagged != INVALID_FORM_HTML
+    client, _, _ = build(rejecting_handler(flagged))
+
+    with pytest.raises(InvalidInput, match=r"^Vektis rejected query: 'Deze naam.*'; plaats: 'Het veld plaats"):
+        await client.search(ORGANISATIE)
 
 
 # -- redirects ---------------------------------------------------------------
@@ -609,6 +695,30 @@ async def test_non_finite_retry_after_falls_back_to_the_backoff(value: str):
     assert 0.5 <= clock.sleeps[0] <= 0.625
 
 
+async def test_http_date_retry_after_falls_back_to_the_backoff():
+    client, _, clock = build(
+        failing_handler(status=503, failures=1, headers={"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}),
+        interval=0.0,
+    )
+
+    await client.search(ZORGVERLENER)
+
+    assert len(clock.sleeps) == 1
+    assert 0.5 <= clock.sleeps[0] <= 0.625
+
+
+async def test_negative_retry_after_retries_without_waiting():
+    client, _, clock = build(
+        failing_handler(status=429, failures=1, headers={"retry-after": "-5"}),
+        interval=0.0,
+    )
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.status_code == 200
+    assert clock.sleeps == [0.0]
+
+
 async def test_backoff_doubles_and_then_exhausts():
     settings = Settings(max_retries=2)
     client, source, clock = build(
@@ -632,6 +742,19 @@ async def test_transport_errors_are_retried_then_reported():
     client, source, _ = build(handler, settings=Settings(max_retries=1), interval=0.0)
 
     with pytest.raises(SourceUnavailable, match="ConnectError"):
+        await client.search(ZORGVERLENER)
+    assert len(source.requests) == 2
+
+
+async def test_corrupt_compressed_body_is_retried_then_reported():
+    """httpx.DecodingError is not a TransportError; it must not escape as an internal error."""
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=b"not gzip at all")
+
+    client, source, _ = build(handler, settings=Settings(max_retries=1), interval=0.0)
+
+    with pytest.raises(SourceUnavailable, match="DecodingError"):
         await client.search(ZORGVERLENER)
     assert len(source.requests) == 2
 
@@ -665,7 +788,7 @@ async def test_deadline_counts_pacing_time():
 
 
 async def test_deadline_refuses_a_backoff_it_cannot_afford():
-    settings = Settings(http_timeout_seconds=1, tool_deadline_seconds=1.2)
+    settings = Settings(http_timeout_seconds=1, tool_deadline_seconds=1.2, request_interval_seconds=0)
     client, _, clock = build(
         failing_handler(status=503, failures=99, headers={"retry-after": "30"}),
         settings=settings,

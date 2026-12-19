@@ -20,6 +20,7 @@ lying about the register:
 from __future__ import annotations
 
 import logging
+import unicodedata
 from collections.abc import Sequence
 
 from .. import codes
@@ -65,11 +66,12 @@ _ORGANISATIE_ONLY = ("plaats", "postcode", "kvknummer")
 
 
 def _clean(value: str | None) -> str | None:
-    """Trim surrounding whitespace; an empty or blank string is no criterion."""
+    """Drop invisible format characters (zero-width space, BOM, word joiner, ...)
+    and trim whitespace; an empty or blank string is no criterion."""
     if value is None:
         return None
-    trimmed = value.strip()
-    return trimmed or None
+    visible = "".join(char for char in value if unicodedata.category(char) != "Cf")
+    return visible.strip() or None
 
 
 def _clean_postcode(value: str | None) -> str | None:

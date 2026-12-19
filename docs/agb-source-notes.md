@@ -42,6 +42,15 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   **`postcode`** is a prefix match. **`kvknummer`** is a substring match: the
   full 8-digit number, a 7-digit prefix and the number minus its first digit
   each returned only the onderneming, not its vestiging (2026-12-19).
+- **Server-side validation (2026-12-19):** `plaats` values "'s-Hertogenbosch"
+  and "Damwâld" were rejected although the form's own `pattern` allows them.
+  The POST answers `302` back to the form, as an expired session does, but a
+  `GET` of the form then shows the rejected input with the class `is-invalid`
+  (the other inputs keep `form-control`) and the following
+  `div.invalid-feedback` reads "Het veld plaats bevat een ongeldig formaat.".
+  The value is echoed in the input. Every input carries
+  `data-error-class="is-invalid"` and a static feedback text, so only the class
+  token counts. Plain-ASCII parts of the name ("Hertogenbosch") work.
 - **Location filters** exist only on the organisation tab. Whether the source
   honours them on a people search isn't verified.
 - **Search text:** digits match the AGB-code as a substring, and letters match

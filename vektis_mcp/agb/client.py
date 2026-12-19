@@ -14,6 +14,9 @@ Source behaviour this relies on (details in ``docs/agb-source-notes.md``):
   because the query lives in the session;
 * a bare GET of the results URL (no POST in the session) redirects back to the
   form, which is a failed transaction, not an empty result;
+* a field that fails Laravel's server-side validation also sends the POST back
+  to the form, which then marks that input ``is-invalid``; that is bad input,
+  not an expired session;
 * ``kwalificaties[]`` is a repeated bracketed key, not a joined list;
 * ``g-recaptcha-response`` is not enforced and is omitted;
 * an expired token/session answers ``419`` with Laravel's "Page Expired" page;
@@ -85,6 +88,14 @@ CHALLENGE_MARKERS = (
 #: counts: results pages echo the search term in a form field.
 VEKTIS_BLOCK_HEADING_MARKER = "foutcode 606"
 
+
+#: Source form field -> the tool argument it carries.
+FORM_FIELD_ARGUMENTS = {"agbcode": "query", "kwalificaties[]": "kwalificaties"}
+REJECTED_PLAATS_HINT = (
+    "The register rejects apostrophes and accented letters in plaats; search part "
+    "of the name without them, e.g. 'Hertogenbosch' for 's-Hertogenbosch."
+)
+REJECTED_VALUE_HINT = "Retry with a simpler spelling, without accents or punctuation."
 
 #: MCP search side -> the source's ``zorgpartijtype`` radio value.
 ZORGPARTIJTYPE = {
@@ -253,6 +264,9 @@ class AgbClient:
                 attempt=attempt,
                 deadline=deadline,
             )
+            form = await self._follow(client, form, op="search", attempt=attempt, deadline=deadline)
+            if form.status_code != 200:
+                raise SourceUnavailable(f"search: the search form answered {form.status_code}")
             token = self._extract_token(form.text)
             posted = await self._request(
                 client,
@@ -269,8 +283,20 @@ class AgbClient:
             if raw_location:
                 location = _bare(urljoin(str(posted.request.url), raw_location))
                 if location == FORM_URL:
-                    # Spend no request on it: the form is where a session that
-                    # never received our query gets sent.
+                    # Laravel sends both a rejected field and a session that
+                    # never received our query back to the form; only the
+                    # form itself tells them apart.
+                    bounced = await self._request(
+                        client,
+                        "GET",
+                        FORM_URL,
+                        op="search",
+                        step="form_check",
+                        attempt=attempt,
+                        deadline=deadline,
+                        referer=FORM_URL,
+                    )
+                    self._raise_if_rejected(bounced.text)
                     raise SessionExpired("the search POST redirected back to the search form")
             final = await self._follow(
                 client,
@@ -283,7 +309,9 @@ class AgbClient:
             final_url = _bare(str(final.request.url))
             if final_url == FORM_URL:
                 # A bare results GET redirects to the form; reaching the form
-                # means the session never carried our query.
+                # means the session never carried our query, unless the form
+                # flags a rejected field.
+                self._raise_if_rejected(final.text)
                 raise SessionExpired("the search redirected back to the search form")
             if final.status_code != 200:
                 raise SourceUnavailable(f"search: the results page answered {final.status_code}")
@@ -344,6 +372,32 @@ class AgbClient:
             fields["postcode"] = criteria.postcode or ""
             fields["kvknummer"] = criteria.kvknummer or ""
         return fields
+
+    @staticmethod
+    def _raise_if_rejected(html: str) -> None:
+        """Raise `InvalidInput` when the form flags fields the source refused.
+
+        Only the ``is-invalid`` class token counts: every input carries
+        ``data-error-class="is-invalid"`` and a static feedback text.
+        """
+        rejected: dict[str, str] = {}
+        for node in HTMLParser(html).css("input[name], select[name], textarea[name]"):
+            if "is-invalid" not in (node.attributes.get("class") or "").split():
+                continue
+            name = node.attributes.get("name") or ""
+            feedback = node.next
+            while feedback is not None and feedback.tag.startswith("-"):
+                feedback = feedback.next
+            text = ""
+            if feedback is not None and "invalid-feedback" in (feedback.attributes.get("class") or "").split():
+                text = " ".join(feedback.text().split())
+            rejected.setdefault(FORM_FIELD_ARGUMENTS.get(name, name), text)
+        if not rejected:
+            return
+        # The feedback is quoted as the source wrote it; the value itself is never echoed.
+        details = "; ".join(f"{arg}: '{text}'" if text else f"{arg}." for arg, text in rejected.items())
+        hint = REJECTED_PLAATS_HINT if "plaats" in rejected else REJECTED_VALUE_HINT
+        raise InvalidInput(f"Vektis rejected {details} {hint}")
 
     @staticmethod
     def _extract_token(html: str) -> str:
@@ -412,7 +466,8 @@ class AgbClient:
             if self._remaining(deadline) <= 0:
                 raise self._deadline_exceeded(op) from exc
             raise _Transient(f"{step} request exceeded the remaining budget") from exc
-        except httpx.TransportError as exc:
+        except (httpx.TransportError, httpx.DecodingError) as exc:
+            # DecodingError (a corrupt compressed body) is no TransportError.
             raise _Transient(f"{step} request failed: {type(exc).__name__}") from exc
         logger.info(
             "op=%s step=%s attempt=%d status=%d latency_ms=%d",

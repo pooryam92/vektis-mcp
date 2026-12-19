@@ -57,17 +57,23 @@ class Settings:
             raise ValueError(f"{TIMEOUT_VAR} must be greater than 0, got {self.http_timeout_seconds}")
         if self.tool_deadline_seconds <= 0:
             raise ValueError(f"{DEADLINE_VAR} must be greater than 0, got {self.tool_deadline_seconds}")
-        if self.tool_deadline_seconds < self.http_timeout_seconds:
-            raise ValueError(
-                f"{DEADLINE_VAR} ({self.tool_deadline_seconds}) must be at least "
-                f"{TIMEOUT_VAR} ({self.http_timeout_seconds})"
-            )
         if self.request_interval_seconds < 0:
             raise ValueError(f"{INTERVAL_VAR} must not be negative, got {self.request_interval_seconds}")
+        # A search is three paced requests: two intervals, then the last request's timeout.
+        needed = self.http_timeout_seconds + 2 * self.request_interval_seconds
+        if self.tool_deadline_seconds < needed:
+            raise ValueError(
+                f"{DEADLINE_VAR} ({self.tool_deadline_seconds}) must be at least {needed}: "
+                f"{TIMEOUT_VAR} ({self.http_timeout_seconds}) plus twice "
+                f"{INTERVAL_VAR} ({self.request_interval_seconds})"
+            )
         if self.max_retries < 0:
             raise ValueError(f"{RETRIES_VAR} must not be negative, got {self.max_retries}")
         if not self.user_agent.strip():
             raise ValueError(f"{USER_AGENT_VAR} must not be empty")
+        if not all(" " <= char <= "~" for char in self.user_agent):
+            # httpx only rejects it when a client is built, failing every tool call.
+            raise ValueError(f"{USER_AGENT_VAR} must be printable ASCII, without control characters")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
