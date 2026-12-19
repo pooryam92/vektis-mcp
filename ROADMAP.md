@@ -11,9 +11,12 @@ All four tools are implemented and covered by an offline test suite; see the
 - `agb_lookup_codes` — zorgsoorten and kwalificaties by code or label from `data/codes.json`, no network.
 - Stdio by default, Streamable HTTP on request, settings validated at startup.
 
-Open follow-ups: confirm whether multiple `kwalificaties[]` values are OR-ed or
-AND-ed upstream, exercise `kvknummer` live, and run the periodic live smoke check
-that is deliberately outside CI.
+Open follow-up: run the periodic live smoke check that is deliberately outside CI.
+
+Idea, not started: `agb_verify`, which answers whether an AGB-code was valid on
+a date, optionally for a kwalificatie and a practice. It would give ja / nee /
+onzeker per check with a reason, built on `agb_get_record`, with no new source
+and no extra requests.
 
 ## Next: other public Vektis sources
 
@@ -22,10 +25,10 @@ Ranked by value and effort. All verified public, no account needed.
 | Tool | Source | Params | Notes |
 | --- | --- | --- | --- |
 | `zorgaanbod_stats` | [zorgaanbod/dashboard](https://www.vektis.nl/zorgaanbod/dashboard) | `zorgtype`, `gemeente` | Vestigingen and zorgverleners per gemeente and landelijk, with peildatum. Plain GET, e.g. `?zorgtype=Huisartsen:huisarts&locatietype=Gemeenten:assen`. Bracketed array params return a 500. |
-| `tog_tarief` | [tog.vektis.nl/TogZoeken.aspx](https://tog.vektis.nl/TogZoeken.aspx) | `declaratiecode`, `peildatum`, `agbcode?` | Tariff, description and codelijst for a prestatiecode. ASP.NET WebForms, needs viewstate round-trip. |
-| `prestatiecode_zoek` | [TOG prestatiecodelijsten](https://tog.vektis.nl/WebInfo.aspx?ID=Prestatiecodelijsten) | `lijst`, `query` | One xlsx per list (008 huisartsen, 010 mondzorg, 012 paramedie, ...). Download and cache. |
+| `tog_tarief` | [TOG-webzoeker](https://www.vektis.nl/tog/zoeken) | `declaratiecode`, `peildatum`, `agbcode?` | Tariff, description and codelijst for a prestatiecode. `tog.vektis.nl` no longer resolves (checked 2026-12-19). Same pattern as AGB: CSRF `_token` from the form, then POST `/tog/zoeken/filter` with `AGBCode`, `DeclaratieCode`, `Peildatum`; the response is JSON with a `resultsHtml` table. One row per codelijst (code `1000` hits 065, 070 and 073), each with kenmerk, tariefsoort, bedrag and periode. A "vrij tarief" shows as € 0,00, so always return the tariefsoort. Search with an AGB-code not tried yet. |
+| `prestatiecode_zoek` | [TOG prestatiecodelijsten](https://www.vektis.nl/tog/prestatiecodelijsten) | `lijst`, `query` | Moved with TOG to vektis.nl; format not checked since the move (was one xlsx per list: 008 huisartsen, 010 mondzorg, 012 paramedie, ...). Download and cache. |
 | `uzovi_zoek`, `uzovi_get` | [uzovi-register](https://www.vektis.nl/uzovi-register) | `query`, `rol?`, `include_ended?` / `code` | Single xlsx with insurers, labels, relaties and concerns. Updated a few times a year. |
-| `codelijst_get`, `codelijst_zoek` | [standaardisatie/codelijsten](https://www.vektis.nl/standaardisatie/codelijsten) | `id` / `query` | ~150 lists (CL0001-VEKT, COD016-VEKT, ...). Each page is an HTML table of code, betekenis, validity. |
+| `codelijst_get`, `codelijst_zoek` | [standaardisatie/coderegister](https://www.vektis.nl/standaardisatie/coderegister) | `id` / `query` | `/codelijsten` now redirects here. The index links ~280 lists (CL0001-VEKT, COD016-VEKT, ...). Each list page is one server-rendered table: Code, Betekenis, Toelichting, Datum ingang, Datum expiratie. No form or session; pages are 500–600 KB, so cache in memory. |
 | `zvw_kosten` | [open databestanden](https://www.vektis.nl/zorgprisma/open-databestanden) | `jaar`, `niveau`, `gemeente` or `pc3` | CSV per year 2011–2024, costs per category by gender and age. Non-commercial use, cite Vektis. |
 | `vektis_zoek` | `/api/search?q=` | `query` | Site search, JSON. Cheap. |
 
