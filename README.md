@@ -7,9 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 MCP server for the public [AGB-register](https://www.vektis.nl/agb-register) of
-Vektis: search Dutch healthcare providers, practices and locations by AGB-code,
-name, zorgsoort, place or postcode, and read a full registration with its
-kwalificaties, erkenningen and relations. No API key, no account.
+Vektis: search Dutch healthcare providers, practices and locations and read their
+registrations. No API key, no account.
 
 > Unofficial. This project is not affiliated with or endorsed by Vektis. Every
 > tool call reads the public register live; nothing is stored.
@@ -17,6 +16,36 @@ kwalificaties, erkenningen and relations. No API key, no account.
 **Voor Nederlandse gebruikers:** zoek zorgverleners, ondernemingen en vestigingen
 in het AGB-register vanuit Claude, Cursor of een andere MCP-client. Stel vragen
 in het Nederlands; de veldnamen in de antwoorden zijn dezelfde als op vektis.nl.
+
+## What you get
+
+| Tool or resource | What it does |
+| --- | --- |
+| `agb_search_zorgverleners` | Find individual care providers by AGB-code or name, filtered by zorgsoort and kwalificaties |
+| `agb_search_organisaties` | Find ondernemingen and vestigingen by code, name, plaats, postcode, kvknummer, zorgsoort or kwalificaties |
+| `agb_get_record` | Read one exact registration, with optional sections: basisregistratie, contact, kwalificaties, erkenningen, relaties |
+| `agb_lookup_codes` | Look up zorgsoort and kwalificatie codes by code or label, offline |
+| `vektis://codes/{side}` | The full code table for `zorgverlener` or `organisatie`, as JSON |
+
+Parameters, response fields and error formats are in [docs/tools.md](docs/tools.md).
+
+## How it works
+
+```text
+MCP client ──stdio or HTTP──> vektis-mcp ──paced HTTPS──> vektis.nl/agb-register
+                                  │                              │
+                       typed JSON results <── HTML parsers <── public pages
+```
+
+There is no official API, so the server reads the same public pages a browser
+would. Each tool call opens a fresh, short-lived HTTP session (form, CSRF token,
+search or detail page), then closes it. All requests from one server process go
+through a single pacer, one request per second by default, and transient
+failures are retried with backoff within a fixed per-call deadline. Parsers turn
+the HTML into typed results and fail loudly on pages they do not recognize. When
+Vektis blocks an IP (its "foutcode 606" page), the server reports
+`source_blocked` and does not retry. Details are in
+[docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -47,12 +76,11 @@ claude mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp 
 
 | Client | Setup |
 | --- | --- |
-| ChatGPT | Connects to remote servers only. Run the server over HTTP (see *Over HTTP* below) behind a public HTTPS URL or a Secure MCP Tunnel, then add it under **Plugins → Add custom MCP server**. |
 | Codex CLI | `codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` |
 | Cursor | The same `mcpServers` block as Claude Desktop, in `~/.cursor/mcp.json` |
+| ChatGPT | Connects to remote servers only. Run the server over HTTP (below) behind a public HTTPS URL or a Secure MCP Tunnel, then add it under **Plugins → Add custom MCP server**. |
 
-<details>
-<summary>From a local checkout</summary>
+**From a local checkout**:
 
 ```sh
 git clone https://github.com/pooryam92/vektis-mcp
@@ -61,27 +89,26 @@ uv sync
 uv run vektis-mcp
 ```
 
-In a client config, point `command` at `uv` with
+In a client config, use `"command": "uv"` with
 `"args": ["--directory", "/absolute/path/to/vektis-mcp", "run", "vektis-mcp"]`.
 `pip install .` followed by `vektis-mcp`, or `python -m vektis_mcp`, works too.
 
-</details>
-
-<details>
-<summary>Over HTTP</summary>
+**Over HTTP** (Streamable HTTP, served at `/mcp`):
 
 ```sh
 uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp --transport streamable-http --host 127.0.0.1 --port 8000
 claude mcp add --transport http vektis http://127.0.0.1:8000/mcp
 ```
 
-The server binds to localhost. Before exposing it further, put HTTPS,
-authentication, Origin validation and request limits in front of it. Run one
-process: request pacing is per process.
+The default bind is `127.0.0.1:8000`. On a loopback bind, requests with a
+foreign `Host` or `Origin` header are refused; a bind to another address such as
+`0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy that forwards
+its public hostname, allow it with
+`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Before exposing the server, put HTTPS,
+authentication and request limits in front of it. All HTTP sessions share one
+process and one pacer.
 
-</details>
-
-## Example prompts
+### Example prompts
 
 - "Zoek huisartsenpraktijken in Assen."
 - "Wat is AGB-code 01000451 en is die nog actief?"
@@ -90,20 +117,28 @@ process: request pacing is per process.
 - "Find dental practices with postcode 9403 and list their KvK-nummer."
 - "Which kwalificatie codes exist for zorgsoort 01?"
 
-A typical flow is search, then `agb_get_record` with the `record_type` from the
-result. Search results are candidates, not confirmed identities.
+A typical flow is a search, then `agb_get_record` with the `record_type` from the
+result.
 
-## Tools
+## Configuration
 
-| Tool | What it does |
-| --- | --- |
-| `agb_search_zorgverleners` | Individual care providers by AGB-code or name, filtered by zorgsoort and kwalificaties |
-| `agb_search_organisaties` | Ondernemingen and vestigingen by code or name, plus plaats, postcode and kvknummer |
-| `agb_get_record` | One exact registration with optional sections: basisregistratie, contact, kwalificaties, erkenningen, relaties |
-| `agb_lookup_codes` | Zorgsoort and kwalificatie codes by code or label, offline |
+All optional, set as environment variables (the `env` block of a client config).
 
-The code tables are also served as the resource `vektis://codes/{side}`. Full
-parameter and response semantics are in [docs/tools.md](docs/tools.md).
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, per process |
+| `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
+| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Total budget per tool call, including pacing and retries; at least the timeout |
+| `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
+| `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis |
+
+Bad values stop the server at startup with a one-line error on stderr. By
+default the client sends the headers of an ordinary browser visit; set
+`VEKTIS_USER_AGENT` to identify your deployment instead.
+
+Command line options: `--transport stdio|streamable-http` (default `stdio`),
+`--host`, `--port` and `--log-level` (default `INFO`). Logs always go to stderr
+and never contain tool arguments.
 
 ## Terminology
 
@@ -117,40 +152,24 @@ parameter and response semantics are in [docs/tools.md](docs/tools.md).
 | Kwalificatie | Four-digit qualification under a zorgsoort, e.g. `0101` huisarts. |
 | Erkenning | A recognition such as a BIG or KvK registration or a WTZA notification. |
 
-## Configuration
+## Limitations
 
-All optional, set as environment variables (the `env` block of a client config).
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between requests to vektis.nl |
-| `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
-| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Total budget per tool call, including pacing and retries |
-| `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
-| `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis |
-
-Bad values stop the server at startup with a one-line error on stderr. By default the client sends the headers of an
-ordinary browser visit, so the traffic does not stand out; set
-`VEKTIS_USER_AGENT` if you want to identify your deployment instead.
-
-## Data source and limits
-
-- The source is the public register at vektis.nl, read as HTML. There is no
-  official API behind this server, so a site redesign can break parsing; such
-  failures surface as `parse_error` tool errors, never as empty results.
+- Search results are candidates, not confirmed identities. Use `agb_get_record`
+  to read one exact registration.
 - The register renders at most 500 rows per search. `source_truncated` in the
   response tells you the cap was hit; narrow the search by zorgsoort, plaats or
-  postcode. `plaats` is a substring match ("Assen" also finds Sassenheim and
-  Wassenaar); `postcode` is precise.
+  postcode. There is no pagination.
+- `plaats` is a substring match ("Assen" also finds Sassenheim and Wassenaar);
+  `postcode` is precise.
 - Ended registrations are left out of search results unless `include_ended` is
-  true; `ended_hidden` in the response counts the ones dropped.
-- Requests are paced and retried with backoff to stay polite to Vektis. One tool
-  call is one to four live requests.
-- Vektis blocks an IP that sends too many requests: every page then shows
-  "foutcode 606", which this server reports as a `source_blocked` error. Pacing
-  is per server process, and every client session starts its own process, so
-  heavy use across sessions can still trigger a block. Wait before trying again,
-  and raise `VEKTIS_REQUEST_INTERVAL_SECONDS` if you search a lot.
+  true; `ended_hidden` counts the ones dropped.
+- One tool call is one to four live requests. A site redesign can break parsing;
+  such failures surface as `parse_error` tool errors, never as empty results.
+- Vektis blocks an IP that sends too many requests, reported as a
+  `source_blocked` error. Pacing is per server process, and each stdio client
+  starts its own process, so heavy use across several clients can still trigger
+  a block. Wait before trying again, and raise `VEKTIS_REQUEST_INTERVAL_SECONDS`
+  if you search a lot.
 - The register contains names and contact details of care professionals. Use
   the data within Vektis's terms of use and applicable privacy law.
 - Only the AGB-register is covered today. Other public Vektis sources are listed
@@ -160,13 +179,28 @@ ordinary browser visit, so the traffic does not stand out; set
 
 ```sh
 uv sync
-uv run pytest -q
-npx @modelcontextprotocol/inspector uv run vektis-mcp
+uv run pytest -q                  # fully offline, against synthetic fixtures
+uv run ruff check && uv run ruff format
 ```
 
-The test suite runs fully offline against synthetic fixtures. How the server is
-built is described in [docs/design.md](docs/design.md); how the live site
-behaves in [docs/agb-source-notes.md](docs/agb-source-notes.md).
+Run the real server against the test fixtures instead of Vektis (checkout only;
+pacing off, fetch time frozen; the served codes are listed in
+`tests/mock_vektis.py`):
+
+```sh
+uv run python -m tests.mock_vektis
+uv run python -m tests.mock_vektis --transport streamable-http --port 8000
+npx @modelcontextprotocol/inspector uv run python -m tests.mock_vektis
+```
+
+`tests/snapshots` holds the wire output of every tool, resource and error case.
+After an intended change to the MCP surface, regenerate them with
+`VEKTIS_UPDATE_SNAPSHOTS=1 uv run pytest tests/test_snapshots.py` and review the
+diff.
+
+How the server is built is described in
+[docs/architecture.md](docs/architecture.md); how the live site behaves in
+[docs/agb-source-notes.md](docs/agb-source-notes.md).
 
 ## License
 

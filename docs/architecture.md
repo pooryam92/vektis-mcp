@@ -1,4 +1,4 @@
-# Design
+# Architecture
 
 How the server is built and why. For what the tools return, see
 [tools.md](tools.md); for what the live source does, see
@@ -6,16 +6,16 @@ How the server is built and why. For what the tools return, see
 
 ## In one paragraph
 
-A FastMCP server (MCP Python SDK v1, `mcp>=1.10,<2`) exposes four AGB tools and
-one resource. Stdio is the default transport; Streamable HTTP is opt-in. Every
-network call goes through a small async `httpx` client that opens a fresh,
+A [FastMCP 4](https://gofastmcp.com) server (`fastmcp>=4.2.10,<5`) exposes four
+AGB tools and one resource template. Stdio is the default transport; Streamable
+HTTP is opt-in. Every network call goes through a small async `httpx` client that opens a fresh,
 transaction-scoped session per call, a process-wide pacer that spaces request
 starts, pure HTML parsers built on `selectolax`, and a service layer that turns
 parsed pages into typed Pydantic responses. There is no database, cache,
 background harvester or browser runtime: each tool call is one live, paced
 round trip to vektis.nl.
 
-## Architecture
+## Components
 
 ```mermaid
 flowchart TD
@@ -23,6 +23,7 @@ flowchart TD
     Remote[HTTP MCP client] -->|Streamable HTTP /mcp| Tools
     Tools --> Service[agb/service.py: validate, orchestrate, assemble]
     Service --> Codes[codes.py + data/codes.json]
+    Tools -->|agb_lookup_codes, codes resource| Codes
     Service --> Client[agb/client.py: session, CSRF, pacing, retries]
     Client -->|form GET, search POST, detail GET| Vektis[vektis.nl/agb-register]
     Client -->|SourcePage: html, url, fetched_at| Service
@@ -32,18 +33,25 @@ flowchart TD
     Settings[settings.py] --> Client
 ```
 
-The FastMCP lifespan builds validated `Settings`, one `Pacer` and one
-`AgbService` per process and shares them across both transports. Nothing is
+The lifespan runs once per server process. It builds validated `Settings`, one
+`Pacer` and one `AgbService`, and every session shares them, on stdio and on
+HTTP alike, so all sessions of a process draw from one pacing budget. Nothing is
 created at import time, so importing `vektis_mcp.server` never touches the
-network. Tools reach the service through the SDK `Context`. On stdio, stdout
-carries only protocol messages and all logging goes to stderr.
+network. Tools reach the service through `ctx.lifespan_context`.
+
+`cli.main()` validates the settings before the server starts (a bad `VEKTIS_*`
+value is one line on stderr and exit status 2), sets up logging and runs the
+chosen transport. Streamable HTTP is served at `/mcp` and no banner is printed.
+FastMCP guards the `Host` and `Origin` headers itself when the server binds to a
+loopback address (a foreign `Host` gets `421`); a bind to another address, such
+as `0.0.0.0`, has no such guard.
 
 ## Code layout
 
 ```text
 vektis_mcp/
-  server.py      # MCP surface: tool schemas, lifespan, error translation
-  cli.py         # vektis-mcp console script; stdio default, --transport streamable-http
+  server.py      # MCP surface: tool schemas, lifespan, error translation, validation middleware
+  cli.py         # vektis-mcp console script: settings check, stderr logging, transport
   models.py      # public Pydantic response models (Dutch field names, as on the site)
   codes.py       # zorgsoort / kwalificatie tables, validation, lookup
   settings.py    # VEKTIS_* environment variables, validated by cli.main() before startup
@@ -59,6 +67,8 @@ vektis_mcp/
     types.py     # SearchCriteria, SourcePage, ParsedSearchPage, RecordIdentity
 tests/
   fixtures/agb/  # synthetic HTML with fake identities (see its README)
+  mock_vektis.py # the real CLI with Vektis replaced by the fixtures
+  snapshots/     # wire output of every tool, resource and error case
 ```
 
 Layer rules: the client does I/O and nothing else; the parsers do no I/O and no
@@ -161,21 +171,47 @@ bundled JSON, extracted from the search form's inline qualification table.
   which includes time spent waiting for the pacer.
 - **Blocks**: any other `403`, a challenge page, or Vektis's `200` "foutcode 606"
   page is `SourceBlocked` and is never retried.
-- **Translation**: `InvalidInput` becomes a `ValueError`; `SourceUnavailable`,
-  `SourceBlocked` and `ParseError` become MCP tool errors prefixed
-  `source_unavailable:`, `source_blocked:` or `parse_error:`. No failure is ever
-  reported as an empty result or a `not_found` record.
-- **Logging**: operation, step, attempt, status, latency and row counts. Never
-  query text, names, cookies, tokens or HTML.
+- **Translation**: the server runs with `mask_error_details=True`. Expected
+  failures are raised as FastMCP `ToolError` (or `ResourceError` for the codes
+  resource), whose message reaches the client as is: `InvalidInput` keeps its
+  message; `SourceUnavailable`, `SourceBlocked` and `ParseError` are prefixed
+  `source_unavailable:`, `source_blocked:` or `parse_error:`. Any other
+  exception is masked as `Error calling tool '<name>'`. A small middleware
+  rewrites schema validation failures into one plain line per argument
+  (`Invalid arguments for agb_get_record: agbcode must be exactly eight digits
+  ...`). Unknown arguments are rejected the same way; the input schemas
+  declare `additionalProperties: false`. No failure is ever reported as an empty result or a
+  `not_found` record.
+- **Logging**: everything goes to stderr, since stdout carries the protocol on
+  stdio. The client and service log operation, step, attempt, status, latency
+  and row counts, never query text, names, cookies, tokens or HTML. `httpx` and
+  `httpcore` are held at WARNING because they log request URLs, and the
+  `fastmcp` and `mcp` loggers never go below INFO because they log tool
+  arguments at DEBUG.
 
 ## Testing
 
-The suite is fully offline. `AgbClient` accepts an `httpx` transport, and the
-server module exposes `configure(transport=...)` so the same fixture-backed
-`MockTransport` drives the real tools over in-memory, Streamable HTTP and
-stdio-subprocess sessions. Clock and sleep are injectable through the pacer, so
-pacing, backoff and deadlines are tested without real time. Live checks against
-vektis.nl are run by hand and stay outside CI.
+The suite is fully offline. `AgbClient` accepts an `httpx` transport, and
+`server.configure(transport, now=...)` hands the lifespan a transport and a
+fetch clock, so the production client, pacer, parsers and tools run against
+fixture HTML. Clock and sleep are injectable through the pacer, so pacing,
+backoff and deadlines are tested without real time.
+
+| Layer | Tests |
+| --- | --- |
+| Parsers, client, service, codes, settings, CLI | `test_agb_parsers.py`, `test_agb_client.py`, `test_agb_service.py`, `test_codes.py`, `test_settings.py`, `test_cli.py` |
+| The FastMCP server through FastMCP's in-memory client | `test_server.py` |
+| The real CLI as a subprocess, over stdio and Streamable HTTP | `test_transports.py` |
+| Wire output, recorded as raw JSON-RPC over stdio | `test_snapshots.py`, `snapshots/` |
+| The mock's fixture router, which must never reach Vektis | `test_mock_vektis.py` |
+
+`tests/mock_vektis.py` is the production CLI with Vektis replaced by the
+fixtures (pacing off, fetch time frozen; its docstring lists the codes it
+serves). The transport and snapshot tests run it as a subprocess, and it can be
+started by hand with `uv run python -m tests.mock_vektis`. Regenerate snapshots
+after an intended change with
+`VEKTIS_UPDATE_SNAPSHOTS=1 uv run pytest tests/test_snapshots.py`. Live checks
+against vektis.nl are run by hand and stay outside CI.
 
 ## Open points
 

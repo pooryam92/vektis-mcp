@@ -50,7 +50,9 @@ code-table values, not personal data, and the parsers key on them.
 | `record_onderneming_empty_relation.html` | onderneming without zorgverleners, 2026-12-19 | The empty-state caption "Bij deze onderneming werken geen zorgverleners" (seen live), a vestiging address split by `<br>` (assumed, not captured live) and an ended onderneming relation. |
 | `blocked_606.html` | any URL from a blocked IP → **200**, 2026-12-19 | Vektis's "foutcode 606" error page, trimmed to its `main` content. |
 
-Useful invariants for tests: search fixtures parse with the legacy
-`vektis_agb.RowParser`/`parse_count`; `search_results_*` headings match their row
-counts except `search_results_capped.html` (800 vs 3, deliberately); vestiging
+Useful invariants for tests: `search_results_*` headings match their row counts
+except `search_results_capped.html` (800 vs 3, deliberately); vestiging
 slugs in the fixtures decode to the `71999xxx` codes above.
+
+`tests/mock_vektis.py` serves these files in place of Vektis for mock-mode runs
+and the wire snapshots in `tests/snapshots`.

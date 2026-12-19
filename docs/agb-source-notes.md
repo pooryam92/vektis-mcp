@@ -4,7 +4,7 @@ What the public register at `https://www.vektis.nl/agb-register/` does, as
 observed live on 2026-09-12 (27 requests, single-threaded, ≥ 2 s apart) unless
 marked otherwise. Read this first when the site changes. Selectors and markup
 details are in `vektis_mcp/agb/parsers.py` and `client.py`, and
-[design.md](design.md) describes what was built. Raw responses hold personal data
+[architecture.md](architecture.md) describes what was built. Raw responses hold personal data
 and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
 
 ## Access

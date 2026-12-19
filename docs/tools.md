@@ -3,15 +3,31 @@
 The contract an MCP client can rely on. Schemas are defined in
 `vektis_mcp/models.py` and the tool signatures in `vektis_mcp/server.py`.
 Field names follow the register's own Dutch labels. Codes are strings so leading
-zeros survive.
+zeros survive. Every tool declares an output schema and returns its result as
+structured content, with the same JSON as text.
+
+| Tool | Title | Annotations |
+| --- | --- | --- |
+| `agb_search_zorgverleners` | Search zorgverleners | read-only, idempotent, open world |
+| `agb_search_organisaties` | Search organisaties | read-only, idempotent, open world |
+| `agb_get_record` | Get AGB record | read-only, idempotent, open world |
+| `agb_lookup_codes` | Look up filter codes | read-only, idempotent, offline (`openWorldHint: false`) |
 
 ## Errors
 
-Every failure is an MCP tool error, never an empty result or a `not_found`
-record. Input errors carry a plain message, schema failures included (`postcode
-needs four digits, optionally followed by two letters, e.g. '9403' or '9403AA'
-(got '94')`). Source-side failures are prefixed so
-a client can tell them apart without parsing prose:
+Every failure is an MCP tool error (`isError: true`), never an empty result or a
+`not_found` record. The message is the error text alone, with no tool-name
+prefix.
+
+- **Schema failures** (wrong type, pattern, range, unknown argument) read
+  `Invalid arguments for <tool>: ` followed by one plain line per argument, e.g.
+  `Invalid arguments for agb_get_record: agbcode must be exactly eight digits,
+  leading zeros included, e.g. '01000451' (got '1000451')`. Input schemas set
+  `additionalProperties: false`.
+- **Other input errors** are the bare message, e.g. `Unknown kwalificatie codes
+  for zorgverlener: 9999.`
+- **Source failures** are prefixed so a client can tell them apart without
+  parsing prose:
 
 | Prefix | Meaning |
 | --- | --- |
@@ -19,8 +35,8 @@ a client can tell them apart without parsing prose:
 | `source_blocked:` | The source answered 403, a challenge page, or Vektis's "foutcode 606" page (HTTP 200 to a blocked IP). Never retried; wait before calling again. |
 | `parse_error:` | The page was fetched but not understood, or its identity did not match. In `agb_get_record` it names the failing section; retry without that section to read the rest. |
 
-All tools are annotated `readOnlyHint` and `idempotentHint`; `openWorldHint` is
-false only for `agb_lookup_codes`.
+- **Unexpected server errors** are masked as `Error calling tool '<tool>'`;
+  details stay in the server log.
 
 ## `agb_search_zorgverleners`
 
@@ -43,8 +59,8 @@ agb_search_organisaties(query?, plaats?, postcode?, kvknummer?, zorgsoort?, kwal
 Searches ondernemingen and vestigingen. At least one of `query`, `plaats`,
 `postcode`, `kvknummer`, `zorgsoort` or `kwalificaties` must be non-empty;
 `include_ended` and `limit` do not count. `plaats` matches as a case-insensitive
-substring on the source, so "Assen" also matches Sassenheim and Wassenaar. `postcode` is a
-prefix match, four digits optionally followed by two letters, normalized to
+substring on the source, so "Assen" also matches Sassenheim and Wassenaar.
+`postcode` is a prefix match, four digits optionally followed by two letters, normalized to
 upper case without a space. `kvknummer` is up to twelve digits.
 
 Results carry no KvK-nummer, telefoon or e-mail. Read those with
@@ -135,5 +151,9 @@ list.
 
 ## Resource `vektis://codes/{side}`
 
-The full code table for one side (`zorgverlener` or `organisatie`) as JSON, the
-same data the lookup tool reads.
+Resource template titled "Zorgsoort and kwalificatie codes", MIME type
+`application/json`. Returns the full code table for one side (`zorgverlener` or
+`organisatie`), the same data the lookup tool reads: an object keyed by
+zorgsoort code, each with `naam` and `kwalificaties` (code to label). An unknown
+side is a JSON-RPC error `-32603` whose message is the bare input error, e.g.
+`Unknown entity_kind 'ziekenhuis'; expected zorgverlener or organisatie.`

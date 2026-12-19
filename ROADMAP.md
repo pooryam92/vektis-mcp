@@ -3,7 +3,7 @@
 ## Now: AGB-register — done
 
 All four tools are implemented and covered by an offline test suite; see the
-[design](docs/design.md) and the live
+[architecture](docs/architecture.md) and the live
 [source notes](docs/agb-source-notes.md).
 
 - `agb_search_zorgverleners`, `agb_search_organisaties` — paced source client, hardened row parser, render-cap and ended-record handling.
