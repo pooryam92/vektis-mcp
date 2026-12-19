@@ -20,13 +20,10 @@
 - [ ] Progress updates and client messages
 - [ ] Response caching and error handling middleware
 
-## 4. Maybe
+## 4. Extra MCP features
 
-- [ ] Ask the user to pick between ambiguous records
-- [ ] Interactive views in the chat
-- [ ] Record resource
-- [ ] Reusable prompts
-- [ ] Background tasks for large searches
+- [ ] Record resource (`vektis://agb/{record_type}/{agbcode}`)
+- [ ] Two or three prompts (check a provider, find providers in an area, who works where)
 
 ## 5. Docs
 
@@ -46,13 +43,17 @@
 - [ ] Add a `py.typed` marker
 - [x] Commit `.python-version`
 
-## 7. Release
-
-- [ ] Add CI (tests, lint, types)
-- [ ] Publish to PyPI
-- [ ] Publish to the MCP Registry (`server.json`)
-
-## 8. Finish
+## 7. Finish
 
 - [ ] Run the full test suite and a real client session
 - [ ] Delete this file
+
+## Later
+
+- Interactive views in the chat
+- Release: CI, PyPI, MCP Registry
+
+## Dropped
+
+- Asking the user to pick between ambiguous records
+- Background tasks
