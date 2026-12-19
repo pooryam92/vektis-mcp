@@ -20,11 +20,7 @@
 - [ ] Progress updates and client messages
 - [ ] Response caching and error handling middleware
 
-## 4. Record resource
-
-- [ ] Record resource (`vektis://agb/{record_type}/{agbcode}`)
-
-## 5. Docs
+## 4. Docs
 
 - [ ] Rewrite the README to a standard layout
 - [ ] Add a high-level overview
@@ -36,7 +32,7 @@
 - [ ] Add CONTRIBUTING and CHANGELOG
 - [ ] Compact all docs: cut repetition, keep them short
 
-## 6. Project hygiene
+## 5. Project hygiene
 
 - [ ] Rename `tests/test_agb_tools.py` to `tests/test_server.py`
 - [ ] Add ruff and type-checking config to `pyproject.toml`
@@ -44,7 +40,7 @@
 - [ ] Remove unnecessary code comments
 - [x] Commit `.python-version`
 
-## 7. Finish
+## 6. Finish
 
 - [ ] Run the full test suite and a real client session
 - [ ] Delete this file
@@ -59,3 +55,4 @@
 
 - Asking the user to pick between ambiguous records
 - Background tasks
+- Record resource (`vektis://agb/{record_type}/{agbcode}`)
