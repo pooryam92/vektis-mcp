@@ -1,0 +1,15 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"entity_kind\": \"organisatie\",\n  \"results\": []\n}"
+      }
+    ],
+    "structuredContent": {
+      "entity_kind": "organisatie",
+      "results": []
+    },
+    "isError": false
+  }
+}

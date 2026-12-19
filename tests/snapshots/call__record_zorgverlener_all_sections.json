@@ -1,0 +1,100 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"outcome\": \"found\",\n  \"record\": {\n    \"record_type\": \"zorgverlener\",\n    \"agbcode\": \"01999001\",\n    \"source_url\": \"https://www.vektis.nl/agb-register/zorgverlener-01999001\",\n    \"retrieved_at\": \"2026-12-19T12:00:00Z\",\n    \"status\": {\n      \"start\": \"1988-07-01\",\n      \"einde\": \"\",\n      \"beeindigd\": false\n    },\n    \"naam\": \"A. Testpersoon\",\n    \"requested_sections\": [\n      \"basisregistratie\",\n      \"contact\",\n      \"kwalificaties\",\n      \"erkenningen\",\n      \"relaties\"\n    ],\n    \"unavailable_sections\": [\n      \"contact\"\n    ],\n    \"basisregistratie\": {\n      \"naam\": \"A. Testpersoon\",\n      \"geboortenaam\": \"A. Testpersoon-Voorbeeld\",\n      \"geslacht\": \"Mannelijk\",\n      \"academische_titel\": \"Doctorandus\",\n      \"handelsnamen\": []\n    },\n    \"contact\": null,\n    \"kwalificaties\": [\n      {\n        \"start\": \"1988-07-01\",\n        \"einde\": \"\",\n        \"code\": \"0101\",\n        \"naam\": \"Huisarts\"\n      },\n      {\n        \"start\": \"1990-01-01\",\n        \"einde\": \"2020-12-31\",\n        \"code\": \"0110\",\n        \"naam\": \"Huisarts, Apotheekhoudend\"\n      }\n    ],\n    \"erkenningen\": [\n      {\n        \"start\": \"1988-07-01\",\n        \"einde\": \"\",\n        \"naam\": \"RIBIZ Artsen huisartsgeneeskunde\",\n        \"nummer\": \"\"\n      },\n      {\n        \"start\": \"1988-07-01\",\n        \"einde\": \"\",\n        \"naam\": \"BIG-registratie\",\n        \"nummer\": \"12345678901\"\n      }\n    ],\n    \"relaties\": {\n      \"vestigingen\": [\n        {\n          \"start\": \"2007-01-01\",\n          \"einde\": \"\",\n          \"naam\": \"Praktijk Voorbeeld B.V.\",\n          \"agbcode\": \"71999001\",\n          \"rol\": \"Huisarts\",\n          \"adres\": \"\",\n          \"beeindigd\": false\n        }\n      ],\n      \"zorgverleners\": [],\n      \"ondernemingen\": [],\n      \"arbeidsrelaties\": [\n        {\n          \"start\": \"2007-01-01\",\n          \"einde\": \"\",\n          \"naam\": \"Praktijk Voorbeeld B.V.\",\n          \"agbcode\": \"01999100\",\n          \"rol\": \"Vrijgevestigd (MTO getekend)\",\n          \"adres\": \"\",\n          \"beeindigd\": false\n        }\n      ],\n      \"onderneming\": null\n    }\n  },\n  \"candidates\": []\n}"
+      }
+    ],
+    "structuredContent": {
+      "outcome": "found",
+      "record": {
+        "record_type": "zorgverlener",
+        "agbcode": "01999001",
+        "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001",
+        "retrieved_at": "2026-12-19T12:00:00Z",
+        "status": {
+          "start": "1988-07-01",
+          "einde": "",
+          "beeindigd": false
+        },
+        "naam": "A. Testpersoon",
+        "requested_sections": [
+          "basisregistratie",
+          "contact",
+          "kwalificaties",
+          "erkenningen",
+          "relaties"
+        ],
+        "unavailable_sections": [
+          "contact"
+        ],
+        "basisregistratie": {
+          "naam": "A. Testpersoon",
+          "geboortenaam": "A. Testpersoon-Voorbeeld",
+          "geslacht": "Mannelijk",
+          "academische_titel": "Doctorandus",
+          "handelsnamen": []
+        },
+        "contact": null,
+        "kwalificaties": [
+          {
+            "start": "1988-07-01",
+            "einde": "",
+            "code": "0101",
+            "naam": "Huisarts"
+          },
+          {
+            "start": "1990-01-01",
+            "einde": "2020-12-31",
+            "code": "0110",
+            "naam": "Huisarts, Apotheekhoudend"
+          }
+        ],
+        "erkenningen": [
+          {
+            "start": "1988-07-01",
+            "einde": "",
+            "naam": "RIBIZ Artsen huisartsgeneeskunde",
+            "nummer": ""
+          },
+          {
+            "start": "1988-07-01",
+            "einde": "",
+            "naam": "BIG-registratie",
+            "nummer": "12345678901"
+          }
+        ],
+        "relaties": {
+          "vestigingen": [
+            {
+              "start": "2007-01-01",
+              "einde": "",
+              "naam": "Praktijk Voorbeeld B.V.",
+              "agbcode": "71999001",
+              "rol": "Huisarts",
+              "adres": "",
+              "beeindigd": false
+            }
+          ],
+          "zorgverleners": [],
+          "ondernemingen": [],
+          "arbeidsrelaties": [
+            {
+              "start": "2007-01-01",
+              "einde": "",
+              "naam": "Praktijk Voorbeeld B.V.",
+              "agbcode": "01999100",
+              "rol": "Vrijgevestigd (MTO getekend)",
+              "adres": "",
+              "beeindigd": false
+            }
+          ],
+          "onderneming": null
+        }
+      },
+      "candidates": []
+    },
+    "isError": false
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Invalid arguments for agb_search_organisaties: kvknummer must be 1 to 12 digits, e.g. '12345678' (got 'KvK123')"
+      }
+    ],
+    "isError": true
+  }
+}

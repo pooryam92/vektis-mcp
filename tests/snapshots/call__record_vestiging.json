@@ -1,0 +1,74 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"outcome\": \"found\",\n  \"record\": {\n    \"record_type\": \"vestiging\",\n    \"agbcode\": \"71999001\",\n    \"source_url\": \"https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d\",\n    \"retrieved_at\": \"2026-12-19T12:00:00Z\",\n    \"status\": {\n      \"start\": \"1991-03-01\",\n      \"einde\": \"\",\n      \"beeindigd\": false\n    },\n    \"naam\": \"Praktijk Voorbeeld B.V.\",\n    \"requested_sections\": [\n      \"contact\",\n      \"relaties\"\n    ],\n    \"unavailable_sections\": [],\n    \"basisregistratie\": null,\n    \"contact\": {\n      \"adressen\": [\n        {\n          \"soort\": \"Bezoekadres\",\n          \"straat\": \"Teststraat 1\",\n          \"postcode\": \"1234AB\",\n          \"plaats\": \"Teststad\",\n          \"provincie\": \"Testprovincie\",\n          \"land\": \"Nederland\"\n        }\n      ],\n      \"email\": \"praktijk@voorbeeld.example\",\n      \"telefoon\": \"0101234567\"\n    },\n    \"kwalificaties\": null,\n    \"erkenningen\": null,\n    \"relaties\": {\n      \"vestigingen\": [],\n      \"zorgverleners\": [\n        {\n          \"start\": \"1991-03-01\",\n          \"einde\": \"\",\n          \"naam\": \"A. Testpersoon\",\n          \"agbcode\": \"01999001\",\n          \"rol\": \"Huisarts\",\n          \"adres\": \"\",\n          \"beeindigd\": false\n        }\n      ],\n      \"ondernemingen\": [],\n      \"arbeidsrelaties\": [],\n      \"onderneming\": {\n        \"start\": \"1991-03-01\",\n        \"einde\": \"\",\n        \"naam\": \"Praktijk Voorbeeld B.V.\",\n        \"agbcode\": \"01999100\",\n        \"rol\": \"\",\n        \"adres\": \"\",\n        \"beeindigd\": false\n      }\n    }\n  },\n  \"candidates\": []\n}"
+      }
+    ],
+    "structuredContent": {
+      "outcome": "found",
+      "record": {
+        "record_type": "vestiging",
+        "agbcode": "71999001",
+        "source_url": "https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d",
+        "retrieved_at": "2026-12-19T12:00:00Z",
+        "status": {
+          "start": "1991-03-01",
+          "einde": "",
+          "beeindigd": false
+        },
+        "naam": "Praktijk Voorbeeld B.V.",
+        "requested_sections": [
+          "contact",
+          "relaties"
+        ],
+        "unavailable_sections": [],
+        "basisregistratie": null,
+        "contact": {
+          "adressen": [
+            {
+              "soort": "Bezoekadres",
+              "straat": "Teststraat 1",
+              "postcode": "1234AB",
+              "plaats": "Teststad",
+              "provincie": "Testprovincie",
+              "land": "Nederland"
+            }
+          ],
+          "email": "praktijk@voorbeeld.example",
+          "telefoon": "0101234567"
+        },
+        "kwalificaties": null,
+        "erkenningen": null,
+        "relaties": {
+          "vestigingen": [],
+          "zorgverleners": [
+            {
+              "start": "1991-03-01",
+              "einde": "",
+              "naam": "A. Testpersoon",
+              "agbcode": "01999001",
+              "rol": "Huisarts",
+              "adres": "",
+              "beeindigd": false
+            }
+          ],
+          "ondernemingen": [],
+          "arbeidsrelaties": [],
+          "onderneming": {
+            "start": "1991-03-01",
+            "einde": "",
+            "naam": "Praktijk Voorbeeld B.V.",
+            "agbcode": "01999100",
+            "rol": "",
+            "adres": "",
+            "beeindigd": false
+          }
+        }
+      },
+      "candidates": []
+    },
+    "isError": false
+  }
+}

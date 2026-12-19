@@ -1,0 +1,16 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"outcome\": \"not_found\",\n  \"record\": null,\n  \"candidates\": []\n}"
+      }
+    ],
+    "structuredContent": {
+      "outcome": "not_found",
+      "record": null,
+      "candidates": []
+    },
+    "isError": false
+  }
+}

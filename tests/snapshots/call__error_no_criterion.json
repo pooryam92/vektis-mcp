@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Error executing tool agb_search_organisaties: Organisation search needs at least one criterion: query, plaats, postcode, kvknummer, zorgsoort or kwalificaties."
+      }
+    ],
+    "isError": true
+  }
+}

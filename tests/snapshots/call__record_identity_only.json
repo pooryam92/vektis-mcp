@@ -1,0 +1,34 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"outcome\": \"found\",\n  \"record\": {\n    \"record_type\": \"zorgverlener\",\n    \"agbcode\": \"01999001\",\n    \"source_url\": \"https://www.vektis.nl/agb-register/zorgverlener-01999001\",\n    \"retrieved_at\": \"2026-12-19T12:00:00Z\",\n    \"status\": {\n      \"start\": \"1988-07-01\",\n      \"einde\": \"\",\n      \"beeindigd\": false\n    },\n    \"naam\": \"A. Testpersoon\",\n    \"requested_sections\": [],\n    \"unavailable_sections\": [],\n    \"basisregistratie\": null,\n    \"contact\": null,\n    \"kwalificaties\": null,\n    \"erkenningen\": null,\n    \"relaties\": null\n  },\n  \"candidates\": []\n}"
+      }
+    ],
+    "structuredContent": {
+      "outcome": "found",
+      "record": {
+        "record_type": "zorgverlener",
+        "agbcode": "01999001",
+        "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001",
+        "retrieved_at": "2026-12-19T12:00:00Z",
+        "status": {
+          "start": "1988-07-01",
+          "einde": "",
+          "beeindigd": false
+        },
+        "naam": "A. Testpersoon",
+        "requested_sections": [],
+        "unavailable_sections": [],
+        "basisregistratie": null,
+        "contact": null,
+        "kwalificaties": null,
+        "erkenningen": null,
+        "relaties": null
+      },
+      "candidates": []
+    },
+    "isError": false
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Error executing tool agb_search_zorgverleners: Unknown kwalificatie codes for zorgverlener: 9999."
+      }
+    ],
+    "isError": true
+  }
+}

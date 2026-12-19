@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Error executing tool agb_get_record: source_unavailable: fetch_record: no usable response after 1 attempts (the source answered 503)"
+      }
+    ],
+    "isError": true
+  }
+}

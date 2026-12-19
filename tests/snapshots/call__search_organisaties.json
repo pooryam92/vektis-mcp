@@ -1,0 +1,49 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"results\": [\n    {\n      \"record_type\": \"onderneming\",\n      \"naam\": \"Praktijk Voorbeeld B.V.\",\n      \"agbcode\": \"01999100\",\n      \"adres\": \"Teststraat 1\",\n      \"postcode\": \"1234AB\",\n      \"plaats\": \"TESTSTAD\",\n      \"einddatum\": \"\",\n      \"source_url\": \"https://www.vektis.nl/agb-register/onderneming-01999100\"\n    },\n    {\n      \"record_type\": \"vestiging\",\n      \"naam\": \"Praktijk Voorbeeld B.V.\",\n      \"agbcode\": \"71999001\",\n      \"adres\": \"Teststraat 1\",\n      \"postcode\": \"1234AB\",\n      \"plaats\": \"TESTSTAD\",\n      \"einddatum\": \"\",\n      \"source_url\": \"https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d\"\n    }\n  ],\n  \"returned_count\": 2,\n  \"source_total\": 4,\n  \"ended_hidden\": 2,\n  \"applied_filters\": {\n    \"query\": null,\n    \"zorgsoort\": null,\n    \"kwalificaties\": null,\n    \"include_ended\": false,\n    \"plaats\": \"Teststad\",\n    \"postcode\": \"1234AB\",\n    \"kvknummer\": null\n  },\n  \"has_more\": false,\n  \"source_truncated\": false\n}"
+      }
+    ],
+    "structuredContent": {
+      "results": [
+        {
+          "record_type": "onderneming",
+          "naam": "Praktijk Voorbeeld B.V.",
+          "agbcode": "01999100",
+          "adres": "Teststraat 1",
+          "postcode": "1234AB",
+          "plaats": "TESTSTAD",
+          "einddatum": "",
+          "source_url": "https://www.vektis.nl/agb-register/onderneming-01999100"
+        },
+        {
+          "record_type": "vestiging",
+          "naam": "Praktijk Voorbeeld B.V.",
+          "agbcode": "71999001",
+          "adres": "Teststraat 1",
+          "postcode": "1234AB",
+          "plaats": "TESTSTAD",
+          "einddatum": "",
+          "source_url": "https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d"
+        }
+      ],
+      "returned_count": 2,
+      "source_total": 4,
+      "ended_hidden": 2,
+      "applied_filters": {
+        "query": null,
+        "zorgsoort": null,
+        "kwalificaties": null,
+        "include_ended": false,
+        "plaats": "Teststad",
+        "postcode": "1234AB",
+        "kvknummer": null
+      },
+      "has_more": false,
+      "source_truncated": false
+    },
+    "isError": false
+  }
+}

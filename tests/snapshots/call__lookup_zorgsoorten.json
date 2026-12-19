@@ -1,0 +1,166 @@
+{
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"entity_kind\": \"zorgverlener\",\n  \"results\": [\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"01\",\n      \"naam\": \"Huisartsen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"02\",\n      \"naam\": \"Apothekers\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"03\",\n      \"naam\": \"Medisch Specialisten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"04\",\n      \"naam\": \"Fysiotherapeuten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"05\",\n      \"naam\": \"Logopedisten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"07\",\n      \"naam\": \"Oefentherapeuten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"08\",\n      \"naam\": \"Verloskundigen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"11\",\n      \"naam\": \"Tandarts - Specialisten (Mondziekten en Kaakchirurgie)\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"12\",\n      \"naam\": \"Tandartsen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"13\",\n      \"naam\": \"Tandarts - Specialisten (Dento - Maxillaire Orthopedie)\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"14\",\n      \"naam\": \"Bedrijfsartsen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"24\",\n      \"naam\": \"Dietisten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"26\",\n      \"naam\": \"Podotherapeuten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"33\",\n      \"naam\": \"Kraamzorg\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"44\",\n      \"naam\": \"Optometristen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"57\",\n      \"naam\": \"Physician Assistant\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"84\",\n      \"naam\": \"Overige Artsen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"87\",\n      \"naam\": \"Mondhygienisten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"88\",\n      \"naam\": \"Ergotherapeuten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"89\",\n      \"naam\": \"Schoonheidsspecialisten\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"90\",\n      \"naam\": \"Overige therapeuten en Complementair en Aanvullende zorg\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"91\",\n      \"naam\": \"Verpleegkundigen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"93\",\n      \"naam\": \"Tandtechnici / Tandprothetici\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"94\",\n      \"naam\": \"Psychologische Zorgverleners\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"96\",\n      \"naam\": \"Pedicuren\",\n      \"parent_code\": null\n    }\n  ]\n}"
+      }
+    ],
+    "structuredContent": {
+      "entity_kind": "zorgverlener",
+      "results": [
+        {
+          "kind": "zorgsoort",
+          "code": "01",
+          "naam": "Huisartsen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "02",
+          "naam": "Apothekers",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "03",
+          "naam": "Medisch Specialisten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "04",
+          "naam": "Fysiotherapeuten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "05",
+          "naam": "Logopedisten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "07",
+          "naam": "Oefentherapeuten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "08",
+          "naam": "Verloskundigen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "11",
+          "naam": "Tandarts - Specialisten (Mondziekten en Kaakchirurgie)",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "12",
+          "naam": "Tandartsen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "13",
+          "naam": "Tandarts - Specialisten (Dento - Maxillaire Orthopedie)",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "14",
+          "naam": "Bedrijfsartsen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "24",
+          "naam": "Dietisten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "26",
+          "naam": "Podotherapeuten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "33",
+          "naam": "Kraamzorg",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "44",
+          "naam": "Optometristen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "57",
+          "naam": "Physician Assistant",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "84",
+          "naam": "Overige Artsen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "87",
+          "naam": "Mondhygienisten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "88",
+          "naam": "Ergotherapeuten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "89",
+          "naam": "Schoonheidsspecialisten",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "90",
+          "naam": "Overige therapeuten en Complementair en Aanvullende zorg",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "91",
+          "naam": "Verpleegkundigen",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "93",
+          "naam": "Tandtechnici / Tandprothetici",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "94",
+          "naam": "Psychologische Zorgverleners",
+          "parent_code": null
+        },
+        {
+          "kind": "zorgsoort",
+          "code": "96",
+          "naam": "Pedicuren",
+          "parent_code": null
+        }
+      ]
+    },
+    "isError": false
+  }
+}
