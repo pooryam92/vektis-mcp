@@ -34,7 +34,7 @@
 
 ## 4. Docs
 
-- [ ] Compact README with a "How it works" section
+- [ ] Rewrite the README from scratch: standard layout and best practices, a clear high-level "How it works", compact
 - [ ] Rename `docs/design.md` to `docs/architecture.md`
 - [ ] Update `docs/tools.md` and `docs/architecture.md`
 - [ ] Fix links to renamed docs
