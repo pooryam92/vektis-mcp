@@ -5,6 +5,8 @@
 - [x] Commit the current work on a branch
 - [ ] Add ruff config to `pyproject.toml`
 - [ ] Rename `tests/test_agb_tools.py` to `tests/test_server.py`
+- [ ] Snapshot tool schemas and responses on the current server, against the fixtures
+- [ ] Add a mock mode: run the server on stdio or HTTP with Vektis replaced by the fixtures
 
 ## 2. Migrate
 
@@ -35,8 +37,9 @@
 
 ## 6. Finish
 
-- [ ] Full test suite
-- [ ] One real client session over stdio and one over HTTP
+- [ ] Full test suite, snapshots unchanged
+- [ ] Stdio and HTTP tests call every tool against the mock, not just list them
+- [ ] One real client session (Inspector or Claude Code) in mock mode, over stdio and HTTP
 - [ ] Delete this file
 
 ## Later
