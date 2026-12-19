@@ -141,6 +141,18 @@ async def test_list_tools_keeps_the_published_schemas() -> None:
     }
 
 
+async def test_tools_have_human_titles() -> None:
+    async with connected() as client:
+        tools = await client.list_tools()
+
+    assert {tool.name: tool.title for tool in tools} == {
+        "agb_search_zorgverleners": "Search zorgverleners",
+        "agb_search_organisaties": "Search organisaties",
+        "agb_get_record": "Get AGB record",
+        "agb_lookup_codes": "Look up filter codes",
+    }
+
+
 async def test_tools_carry_read_only_annotations() -> None:
     async with connected() as client:
         tools = await client.list_tools()
@@ -455,9 +467,14 @@ async def test_lookup_codes_unknown_zorgsoort_is_a_tool_error() -> None:
 
 async def test_codes_resource_reads() -> None:
     async with connected() as client:
+        templates = await client.list_resource_templates()
         contents = await client.read_resource("vektis://codes/zorgverlener")
 
+    assert [(t.uri_template, t.title, t.mime_type) for t in templates] == [
+        ("vektis://codes/{side}", "Zorgsoort and kwalificatie codes", "application/json")
+    ]
     assert len(contents) == 1
+    assert contents[0].mime_type == "application/json"
     table = json.loads(contents[0].text)  # type: ignore[union-attr]
     assert table["01"]["naam"] == "Huisartsen"
     assert table["01"]["kwalificaties"]["0101"] == "Huisarts"

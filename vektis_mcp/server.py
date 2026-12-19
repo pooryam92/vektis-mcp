@@ -190,7 +190,7 @@ def _translated_errors(error: type[ToolError | ResourceError] = ToolError) -> It
         raise error(f"{_ERROR_CATEGORY.get(type(exc), 'source_error')}: {exc}") from exc
 
 
-@mcp.tool(annotations=_LIVE_TOOL)
+@mcp.tool(title="Search zorgverleners", annotations=_LIVE_TOOL)
 async def agb_search_zorgverleners(
     ctx: Context,
     query: str = Field(
@@ -224,7 +224,7 @@ async def agb_search_zorgverleners(
         return await _service(ctx).search(criteria, limit)
 
 
-@mcp.tool(annotations=_LIVE_TOOL)
+@mcp.tool(title="Search organisaties", annotations=_LIVE_TOOL)
 async def agb_search_organisaties(
     ctx: Context,
     query: str | None = Field(
@@ -275,7 +275,7 @@ async def agb_search_organisaties(
         return await _service(ctx).search(criteria, limit)
 
 
-@mcp.tool(annotations=_LIVE_TOOL)
+@mcp.tool(title="Get AGB record", annotations=_LIVE_TOOL)
 async def agb_get_record(
     ctx: Context,
     agbcode: str = Field(
@@ -314,7 +314,7 @@ async def agb_get_record(
         return await _service(ctx).get_record(agbcode, record_type, sections)
 
 
-@mcp.tool(annotations=_OFFLINE_TOOL)
+@mcp.tool(title="Look up filter codes", annotations=_OFFLINE_TOOL)
 def agb_lookup_codes(
     entity_kind: Side = Field(description="zorgverlener for people or organisatie for businesses and locations."),
     zorgsoort: str | None = Field(None, description="Optional two-digit parent zorgsoort code.", pattern=r"^[0-9]{2}$"),
@@ -334,7 +334,7 @@ def agb_lookup_codes(
         return codes.lookup_codes(entity_kind, zorgsoort, query)
 
 
-@mcp.resource("vektis://codes/{side}")
+@mcp.resource("vektis://codes/{side}", title="Zorgsoort and kwalificatie codes", mime_type="application/json")
 def codes_resource(side: str) -> str:
     """Zorgsoorten and their kwalificaties for one side of the register, as JSON."""
     with _translated_errors(ResourceError):

@@ -8,8 +8,9 @@
           }
         },
         "description": "Zorgsoorten and their kwalificaties for one side of the register, as JSON.",
-        "mimeType": "text/plain",
+        "mimeType": "application/json",
         "name": "codes_resource",
+        "title": "Zorgsoort and kwalificatie codes",
         "uriTemplate": "vektis://codes/{side}"
       }
     ]

@@ -236,7 +236,7 @@
           ],
           "type": "object"
         },
-        "title": "Agb Search Zorgverleners"
+        "title": "Search zorgverleners"
       },
       {
         "_meta": {
@@ -595,7 +595,7 @@
           ],
           "type": "object"
         },
-        "title": "Agb Search Organisaties"
+        "title": "Search organisaties"
       },
       {
         "_meta": {
@@ -1216,7 +1216,7 @@
           ],
           "type": "object"
         },
-        "title": "Agb Get Record"
+        "title": "Get AGB record"
       },
       {
         "_meta": {
@@ -1328,7 +1328,7 @@
           ],
           "type": "object"
         },
-        "title": "Agb Lookup Codes"
+        "title": "Look up filter codes"
       }
     ]
   }
