@@ -451,8 +451,8 @@ async def test_search_empty_page_is_an_empty_result_set() -> None:
 
 
 async def test_search_cap_marker_sets_source_truncated() -> None:
-    # The design's example, scaled to the fixture: 800 source matches, the cap
-    # marker, and only a few rendered rows survive local filtering.
+    # 800 source matches, the cap marker, and only a few rendered rows survive
+    # local filtering.
     service, _, _ = build(searching(RESULTS_CAPPED))
 
     response = await service.search(build_search_criteria("zorgverlener", query="01"), limit=25)
