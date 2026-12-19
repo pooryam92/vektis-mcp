@@ -100,6 +100,10 @@ class _Transient(Exception):
         self.retry_after = retry_after
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _bare(url: str) -> str:
     """Drop the fragment (and nothing else) from an absolute URL."""
     split = urlsplit(url)
@@ -119,10 +123,12 @@ class AgbClient:
         settings: Settings,
         pacer: Pacer,
         transport: httpx.AsyncBaseTransport | None = None,
+        now: Callable[[], datetime] | None = None,
     ) -> None:
         self._settings = settings
         self._pacer = pacer
         self._transport = transport
+        self._now = now or _utc_now
         # The pacer's clock, so a fake clock in tests drives backoff and deadlines too.
         self._clock = pacer.clock
         self._sleep = pacer.sleep
@@ -541,7 +547,7 @@ class AgbClient:
         return SourcePage(
             html=response.text,
             url=url,
-            fetched_at=datetime.now(UTC),
+            fetched_at=self._now(),
             status_code=response.status_code,
         )
 

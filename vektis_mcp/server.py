@@ -9,9 +9,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
@@ -62,14 +63,20 @@ class AppContext:
     service: AgbService
 
 
-#: Test seam: an `httpx` transport the lifespan hands to the client. None in production.
+#: Test seam: an `httpx` transport and fetch clock the lifespan hands to the client. None in production.
 _transport_override: httpx.AsyncBaseTransport | None = None
+_now_override: Callable[[], datetime] | None = None
 
 
-def configure(transport: httpx.AsyncBaseTransport | None) -> None:
-    """Install (or clear) the HTTP transport the next lifespan will use."""
-    global _transport_override
+def configure(
+    transport: httpx.AsyncBaseTransport | None,
+    *,
+    now: Callable[[], datetime] | None = None,
+) -> None:
+    """Install (or clear) the HTTP transport and fetch clock the next lifespan will use."""
+    global _transport_override, _now_override
     _transport_override = transport
+    _now_override = now
 
 
 #: One pacer per process, keyed by event loop. Over Streamable HTTP the lifespan
@@ -98,7 +105,7 @@ async def lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
     """Build settings, the shared pacer and one service for this session. No I/O."""
     settings = Settings.from_env()
     pacer = _process_pacer(settings)
-    service = AgbService(AgbClient(settings, pacer, transport=_transport_override))
+    service = AgbService(AgbClient(settings, pacer, transport=_transport_override, now=_now_override))
     logger.info(
         "event=startup interval=%.2fs timeout=%.0fs deadline=%.0fs retries=%d",
         settings.request_interval_seconds,

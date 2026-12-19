@@ -10,6 +10,7 @@ tests run instantly.
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 
 import anyio
@@ -154,6 +155,16 @@ async def test_search_happy_path_follows_form_post_redirect():
     assert page.status_code == 200
     assert page.fetched_at.tzinfo is not None
     assert page.fetched_at.utcoffset().total_seconds() == 0
+
+
+async def test_fetch_time_comes_from_the_injected_clock():
+    frozen = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+    source = Source(happy())
+    client = AgbClient(Settings(), Pacer(0.0), transport=httpx.MockTransport(source), now=lambda: frozen)
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.fetched_at == frozen
 
 
 async def test_search_post_body_encoding_and_headers():
