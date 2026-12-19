@@ -34,12 +34,14 @@
 - [ ] Update the tool reference
 - [ ] Fix every link to renamed docs (README, ROADMAP, code comments, fixtures README)
 - [ ] Add CONTRIBUTING and CHANGELOG
+- [ ] Compact all docs: cut repetition, keep them short
 
 ## 6. Project hygiene
 
 - [ ] Rename `tests/test_agb_tools.py` to `tests/test_server.py`
 - [ ] Add ruff and type-checking config to `pyproject.toml`
 - [ ] Add a `py.typed` marker
+- [ ] Remove unnecessary code comments
 - [x] Commit `.python-version`
 
 ## 7. Finish
