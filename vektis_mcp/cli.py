@@ -59,36 +59,38 @@ def main(argv: list[str] | None = None) -> int:
         force=True,
     )
 
-    # httpx logs every request line with its full URL at INFO, which would put
-    # looked-up AGB-codes in the log; the client logs its own redacted lines.
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-
     from . import server  # imported late so stdout stays clean and import errors surface here
 
+    _quiet_third_party_logs()
+
     if args.transport == "stdio":
-        server.mcp.run(transport="stdio")
+        server.mcp.run(transport="stdio", show_banner=False)
     else:
-        configure_http(server.mcp, args.host, args.port, args.log_level)
-        server.mcp.run(transport="streamable-http")
+        server.mcp.run(
+            transport="streamable-http",
+            host=args.host,
+            port=args.port,
+            path="/mcp",
+            show_banner=False,
+            # No log_config: uvicorn's records go through the root handler on stderr.
+            uvicorn_config={"log_config": None, "log_level": args.log_level.lower()},
+        )
     return 0
 
 
-LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+def _quiet_third_party_logs() -> None:
+    """Keep tool arguments and looked-up codes out of the logs, at every level.
 
-
-def configure_http(mcp: object, host: str, port: int, log_level: str) -> None:
-    """Point the FastMCP settings at the requested bind address.
-
-    FastMCP decides its DNS-rebinding protection from the host it was
-    *constructed* with (127.0.0.1), which allows only localhost ``Host``
-    headers. Assigning ``settings.host`` later leaves that allowlist in place,
-    so a server bound to another address would answer every request with 421.
-    For a non-loopback bind we do what FastMCP itself does when constructed
-    with that host: leave transport security unset.
+    httpx logs each request URL at INFO, and FastMCP and the MCP SDK log tool
+    arguments at DEBUG, so those stay at WARNING and INFO; the client logs its own
+    redacted request lines. FastMCP also installs its own handler on import, which
+    is removed so its records use the root handler on stderr.
     """
-    settings = mcp.settings  # type: ignore[attr-defined]
-    settings.host = host
-    settings.port = port
-    settings.log_level = log_level
-    if host not in LOOPBACK_HOSTS:
-        settings.transport_security = None
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    for name in ("fastmcp", "mcp"):
+        log = logging.getLogger(name)
+        for handler in log.handlers[:]:
+            log.removeHandler(handler)
+        log.propagate = True
+        log.setLevel(max(logging.getLogger().level, logging.INFO))

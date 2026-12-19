@@ -1,6 +1,6 @@
 {
   "error": {
-    "code": 0,
-    "message": "Error creating resource from template: Error creating resource from template: Unknown entity_kind 'ziekenhuis'; expected zorgverlener or organisatie."
+    "code": -32603,
+    "message": "Unknown entity_kind 'ziekenhuis'; expected zorgverlener or organisatie."
   }
 }

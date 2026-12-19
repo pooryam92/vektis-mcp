@@ -2,6 +2,11 @@
   "result": {
     "resourceTemplates": [
       {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
         "description": "Zorgsoorten and their kwalificaties for one side of the register, as JSON.",
         "mimeType": "text/plain",
         "name": "codes_resource",

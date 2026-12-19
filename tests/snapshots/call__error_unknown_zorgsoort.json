@@ -2,7 +2,7 @@
   "result": {
     "content": [
       {
-        "text": "Error executing tool agb_lookup_codes: Unknown zorgsoort '99' for zorgverlener.",
+        "text": "Unknown zorgsoort '99' for zorgverlener.",
         "type": "text"
       }
     ],

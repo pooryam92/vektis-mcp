@@ -6,10 +6,9 @@ module never touches the network.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,10 +16,11 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 import httpx
-from mcp.server.fastmcp import Context, FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from mcp.types import ToolAnnotations
-from pydantic import Field, ValidationError
+from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ResourceError, ToolError, ValidationError
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from pydantic import Field
+from pydantic import ValidationError as PydanticValidationError
 
 from . import codes
 from .agb.client import AgbClient
@@ -79,32 +79,11 @@ def configure(
     _now_override = now
 
 
-#: One pacer per process, keyed by event loop. Over Streamable HTTP the lifespan
-#: runs once per session, so a pacer built there would give each client its own
-#: budget; keying by loop still lets each test's fresh loop start clean.
-_shared_pacer: tuple[asyncio.AbstractEventLoop, Pacer] | None = None
-
-
-def _process_pacer(settings: Settings) -> Pacer:
-    """Return the pacer every session on this event loop shares."""
-    global _shared_pacer
-    loop = asyncio.get_running_loop()
-    if _shared_pacer is None or _shared_pacer[0] is not loop:
-        _shared_pacer = (loop, Pacer.from_settings(settings))
-    elif _shared_pacer[1].interval_seconds != settings.request_interval_seconds:
-        logger.warning(
-            "event=pacer_reused configured_interval=%.2fs active_interval=%.2fs",
-            settings.request_interval_seconds,
-            _shared_pacer[1].interval_seconds,
-        )
-    return _shared_pacer[1]
-
-
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
-    """Build settings, the shared pacer and one service for this session. No I/O."""
+    """Build settings, the pacer and the service once per server, shared by every session. No I/O."""
     settings = Settings.from_env()
-    pacer = _process_pacer(settings)
+    pacer = Pacer.from_settings(settings)
     service = AgbService(AgbClient(settings, pacer, transport=_transport_override, now=_now_override))
     logger.info(
         "event=startup interval=%.2fs timeout=%.0fs deadline=%.0fs retries=%d",
@@ -137,7 +116,7 @@ _ARGUMENT_HINTS = {
 _HINTED_ERROR_TYPES = frozenset({"string_pattern_mismatch", "string_too_short"})
 
 
-def _plain_validation_message(tool: str, error: ValidationError) -> str:
+def _plain_validation_message(tool: str, error: PydanticValidationError) -> str:
     """One readable line per invalid argument, without regexes or URLs."""
     problems: list[str] = []
     for item in error.errors(include_url=False):
@@ -153,25 +132,24 @@ def _plain_validation_message(tool: str, error: ValidationError) -> str:
     return f"Invalid arguments for {tool}: " + "; ".join(problems)
 
 
-class _VektisFastMCP(FastMCP):
-    """FastMCP that rewrites failures of its generated ``<tool>Arguments`` model
-    into plain messages; every other error passes through untouched."""
+class PlainValidationErrors(Middleware):
+    """Rewrite argument-validation failures into plain messages; every other error passes through."""
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Sequence[Any] | dict[str, Any]:
+    async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
         try:
-            return await super().call_tool(name, arguments)
-        except ToolError as exc:
+            return await call_next(context)
+        except ValidationError as exc:
             cause = exc.__cause__
-            if isinstance(cause, ValidationError) and cause.title == f"{name}Arguments":
-                raise ToolError(_plain_validation_message(name, cause)) from cause
+            if isinstance(cause, PydanticValidationError):
+                raise ValidationError(_plain_validation_message(context.message.name, cause)) from cause
             raise
 
 
-_LIVE_TOOL = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=True)
-_OFFLINE_TOOL = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+_LIVE_TOOL = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": True}
+_OFFLINE_TOOL = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}
 
 
-mcp = _VektisFastMCP(
+mcp = FastMCP(
     "vektis",
     instructions=(
         "Search and read the public Vektis AGB-register. "
@@ -185,28 +163,31 @@ mcp = _VektisFastMCP(
         "Search returns candidates, not confirmed identities. Use agb_lookup_codes to discover filter codes. "
         "A source_blocked error means Vektis is refusing this IP; do not retry right away."
     ),
-    streamable_http_path="/mcp",
+    version=_package_version(),
     lifespan=lifespan,
+    middleware=[PlainValidationErrors()],
+    mask_error_details=True,
 )
-# FastMCP takes no version argument; without this, serverInfo reports the SDK's version.
-mcp._mcp_server.version = _package_version()
 
 
 def _service(ctx: Context) -> AgbService:
-    app: AppContext = ctx.request_context.lifespan_context
+    app: AppContext = ctx.lifespan_context  # type: ignore[assignment]
     return app.service
 
 
 @contextmanager
-def _translated_errors() -> Iterator[None]:
-    """Bad input becomes a `ValueError`, source failures a prefixed `ToolError`;
-    never an empty result or a `not_found` record."""
+def _translated_errors(error: type[ToolError | ResourceError] = ToolError) -> Iterator[None]:
+    """Turn expected failures into errors whose message reaches the client even when details are masked.
+
+    Bad input keeps its message; source failures get a category prefix. Never an
+    empty result or a `not_found` record.
+    """
     try:
         yield
     except InvalidInput as exc:
-        raise ValueError(str(exc)) from exc
+        raise error(str(exc)) from exc
     except (SourceUnavailable, SourceBlocked, ParseError) as exc:
-        raise ToolError(f"{_ERROR_CATEGORY.get(type(exc), 'source_error')}: {exc}") from exc
+        raise error(f"{_ERROR_CATEGORY.get(type(exc), 'source_error')}: {exc}") from exc
 
 
 @mcp.tool(annotations=_LIVE_TOOL)
@@ -356,7 +337,7 @@ def agb_lookup_codes(
 @mcp.resource("vektis://codes/{side}")
 def codes_resource(side: str) -> str:
     """Zorgsoorten and their kwalificaties for one side of the register, as JSON."""
-    with _translated_errors():
+    with _translated_errors(ResourceError):
         return json.dumps(codes.side_codes(side), ensure_ascii=False)  # type: ignore[arg-type]
 
 

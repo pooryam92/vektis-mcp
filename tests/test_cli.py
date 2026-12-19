@@ -59,7 +59,7 @@ def test_stdio_run_is_invoked_with_logging_on_stderr(monkeypatch: pytest.MonkeyP
     from vektis_mcp import server
 
     calls: list[str] = []
-    monkeypatch.setattr(server.mcp, "run", lambda transport: calls.append(transport))
+    monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: calls.append(transport))
 
     assert main(["--log-level", "WARNING"]) == 0
     assert calls == ["stdio"]
@@ -67,59 +67,49 @@ def test_stdio_run_is_invoked_with_logging_on_stderr(monkeypatch: pytest.MonkeyP
     assert all(getattr(h, "stream", sys.stderr) is sys.stderr for h in logging.getLogger().handlers)
 
 
-def test_streamable_http_sets_host_and_port(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
+def test_streamable_http_passes_bind_address_and_path(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
     from vektis_mcp import server
 
-    calls: list[str] = []
-    monkeypatch.setattr(server.mcp, "run", lambda transport: calls.append(transport))
-    # Setting the current values makes monkeypatch restore them after the test.
-    monkeypatch.setattr(server.mcp.settings, "host", server.mcp.settings.host)
-    monkeypatch.setattr(server.mcp.settings, "port", server.mcp.settings.port)
-    monkeypatch.setattr(server.mcp.settings, "transport_security", server.mcp.settings.transport_security)
+    calls: list[tuple[str, dict]] = []
+    monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: calls.append((transport, kwargs)))
 
     assert main(["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "9001"]) == 0
-    assert calls == ["streamable-http"]
-    assert (server.mcp.settings.host, server.mcp.settings.port) == ("0.0.0.0", 9001)
+    assert calls == [
+        (
+            "streamable-http",
+            {
+                "host": "0.0.0.0",
+                "port": 9001,
+                "path": "/mcp",
+                "show_banner": False,
+                "uvicorn_config": {"log_config": None, "log_level": "info"},
+            },
+        )
+    ]
 
 
-def test_streamable_http_keeps_localhost_protection_for_loopback(
+def test_fastmcp_logs_go_through_the_root_handler_and_never_below_info(
     monkeypatch: pytest.MonkeyPatch, isolated_logging: None
 ) -> None:
+    """FastMCP and the MCP SDK log tool arguments at DEBUG."""
     from vektis_mcp import server
 
-    monkeypatch.setattr(server.mcp, "run", lambda transport: None)
-    monkeypatch.setattr(server.mcp.settings, "host", server.mcp.settings.host)
-    monkeypatch.setattr(server.mcp.settings, "port", server.mcp.settings.port)
-    monkeypatch.setattr(server.mcp.settings, "transport_security", server.mcp.settings.transport_security)
+    monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: None)
 
-    assert main(["--transport", "streamable-http", "--host", "127.0.0.1"]) == 0
+    assert main(["--log-level", "DEBUG"]) == 0
 
-    security = server.mcp.settings.transport_security
-    assert security is not None and security.enable_dns_rebinding_protection is True
-
-
-def test_streamable_http_drops_localhost_only_allowlist_for_other_binds(
-    monkeypatch: pytest.MonkeyPatch, isolated_logging: None
-) -> None:
-    """FastMCP fixed a localhost-only Host allowlist at construction; keeping it
-    on a 0.0.0.0 bind would answer every remote request with 421."""
-    from vektis_mcp import server
-
-    monkeypatch.setattr(server.mcp, "run", lambda transport: None)
-    monkeypatch.setattr(server.mcp.settings, "host", server.mcp.settings.host)
-    monkeypatch.setattr(server.mcp.settings, "port", server.mcp.settings.port)
-    monkeypatch.setattr(server.mcp.settings, "transport_security", server.mcp.settings.transport_security)
-
-    assert main(["--transport", "streamable-http", "--host", "0.0.0.0"]) == 0
-
-    assert server.mcp.settings.transport_security is None
+    for name in ("fastmcp", "mcp"):
+        log = logging.getLogger(name)
+        assert log.handlers == []
+        assert log.propagate is True
+        assert log.getEffectiveLevel() == logging.INFO
 
 
 def test_httpx_request_lines_are_kept_out_of_info_logs(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
     """httpx logs full URLs (and so AGB-codes) at INFO; the CLI silences that."""
     from vektis_mcp import server
 
-    monkeypatch.setattr(server.mcp, "run", lambda transport: None)
+    monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: None)
 
     assert main(["--log-level", "INFO"]) == 0
 
@@ -138,7 +128,7 @@ def test_bad_settings_fail_before_any_transport_starts(
     from vektis_mcp import server
 
     calls: list[str] = []
-    monkeypatch.setattr(server.mcp, "run", lambda transport: calls.append(transport))
+    monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: calls.append(transport))
     monkeypatch.setenv("VEKTIS_MAX_RETRIES", "abc")
 
     assert main(["--transport", transport]) == 2
@@ -154,7 +144,7 @@ def test_cross_field_settings_errors_are_reported_too(
 ) -> None:
     from vektis_mcp import server
 
-    monkeypatch.setattr(server.mcp, "run", lambda transport: None)
+    monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: None)
     monkeypatch.setenv("VEKTIS_HTTP_TIMEOUT_SECONDS", "30")
     monkeypatch.setenv("VEKTIS_TOOL_DEADLINE_SECONDS", "10")
 

@@ -2,7 +2,7 @@
   "result": {
     "content": [
       {
-        "text": "Error executing tool agb_get_record: parse_error: not a recognized AGB detail page",
+        "text": "parse_error: not a recognized AGB detail page",
         "type": "text"
       }
     ],
