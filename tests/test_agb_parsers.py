@@ -94,7 +94,7 @@ def search_row(
 ) -> str:
     columns = [
         f'<td class="card-table__cell fs-5" data-search="{label}"><svg></svg></td>',
-        f'<td class="card-table__cell card-table__cell--name">'
+        '<td class="card-table__cell card-table__cell--name">'
         + (f'<a href="{href}">A Testpersoon</a>' if href else "A Testpersoon")
         + "</td>",
         f'<td class="card-table__cell">{code}</td>',
@@ -180,10 +180,7 @@ def test_search_organisatie_vestiging_row_decodes_its_slug() -> None:
     assert vestiging.postcode == "1234AB"
     assert vestiging.plaats == "TESTSTAD"
     assert vestiging.einddatum == ""
-    assert (
-        vestiging.source_url
-        == "https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d"
-    )
+    assert vestiging.source_url == "https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d"
     assert parsed.rows[3].agbcode == "71999002"
     assert parsed.rows[3].einddatum == "2024-12-31"
 
@@ -405,9 +402,7 @@ def test_identity_onderneming_takes_name_from_header() -> None:
 
     identity = parse_record_identity(page, record_type, code)
 
-    assert identity == RecordIdentity(
-        record_type="onderneming", agbcode="01999100", naam="Praktijk Voorbeeld B.V."
-    )
+    assert identity == RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk Voorbeeld B.V.")
 
 
 def test_identity_vestiging_uses_requested_code_because_page_hides_it() -> None:
@@ -415,16 +410,12 @@ def test_identity_vestiging_uses_requested_code_because_page_hides_it() -> None:
 
     identity = parse_record_identity(page, record_type, code)
 
-    assert identity == RecordIdentity(
-        record_type="vestiging", agbcode="71999001", naam="Praktijk Voorbeeld B.V."
-    )
+    assert identity == RecordIdentity(record_type="vestiging", agbcode="71999001", naam="Praktijk Voorbeeld B.V.")
 
 
 def test_identity_vestiging_trusts_expected_code_without_url_echo() -> None:
     html = (FIXTURES / "record_vestiging.html").read_text(encoding="utf-8")
-    stripped = "\n".join(
-        line for line in html.splitlines() if "itemprop=\"url\"" not in line and "og:url" not in line
-    )
+    stripped = "\n".join(line for line in html.splitlines() if 'itemprop="url"' not in line and "og:url" not in line)
 
     identity = parse_record_identity(html_page(stripped, url="https://example.invalid/"), "vestiging", "71999002")
 
@@ -611,9 +602,7 @@ def test_record_onderneming_relation_tables_do_not_bleed_into_each_other() -> No
     assert [(r.naam, r.agbcode, r.adres) for r in relaties.vestigingen] == [
         ("Praktijk Voorbeeld B.V.", "71999001", "Teststraat 1 1234AB Teststad")
     ]
-    assert [(r.naam, r.agbcode, r.rol) for r in relaties.zorgverleners] == [
-        ("A. Testpersoon", "01999001", "Eigenaar")
-    ]
+    assert [(r.naam, r.agbcode, r.rol) for r in relaties.zorgverleners] == [("A. Testpersoon", "01999001", "Eigenaar")]
     assert [(r.naam, r.agbcode, r.rol) for r in relaties.ondernemingen] == [
         ("Praktijk Voorbeeld Noord B.V.", "01999101", "Samenwerkingsverband")
     ]
@@ -635,11 +624,14 @@ def test_record_empty_state_relation_caption_is_an_empty_list() -> None:
     assert [r.agbcode for r in record.relaties.ondernemingen] == ["01999101"]
 
 
-@pytest.mark.parametrize("caption", [
-    "Deze onderneming heeft geen vestigingen",
-    "Ik heb geen arbeidsrelaties",
-    "Deze onderneming heeft geen relatie met andere ondernemingen",
-])
+@pytest.mark.parametrize(
+    "caption",
+    [
+        "Deze onderneming heeft geen vestigingen",
+        "Ik heb geen arbeidsrelaties",
+        "Deze onderneming heeft geen relatie met andere ondernemingen",
+    ],
+)
 def test_record_other_empty_state_relation_captions_are_empty(caption: str) -> None:
     identity = RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk")
     html = f"""<html><body><div class="container">
@@ -678,11 +670,11 @@ def test_record_empty_state_caption_over_a_table_with_records_is_a_parse_error()
 
 def test_record_parse_error_names_the_failing_section() -> None:
     page, identity = identity_of("record_onderneming.html")
-    html = page.html.replace(
-        "Bij deze onderneming werken de volgende zorgverleners", "New relation caption"
-    )
+    html = page.html.replace("Bij deze onderneming werken de volgende zorgverleners", "New relation caption")
 
-    with pytest.raises(ParseError, match=r"section 'relaties': unrecognized detail table caption.*retry without 'relaties'"):
+    with pytest.raises(
+        ParseError, match=r"section 'relaties': unrecognized detail table caption.*retry without 'relaties'"
+    ):
         parse_record(html_page(html, url=page.url), identity, ["basisregistratie", "relaties"])
     record = parse_record(html_page(html, url=page.url), identity, ["basisregistratie", "contact"])
     assert record.basisregistratie is not None
@@ -741,7 +733,9 @@ def test_relation_ended_flag_uses_the_dutch_calendar_date() -> None:
     """23:30 UTC on 30 December is already 31 December in the Netherlands."""
     page, identity = identity_of("record_onderneming_empty_relation.html")
     late = SourcePage(
-        html=page.html, url=page.url, status_code=200,
+        html=page.html,
+        url=page.url,
+        status_code=200,
         fetched_at=datetime(2024, 12, 30, 23, 30, tzinfo=UTC),
     )
 
@@ -788,9 +782,7 @@ def test_record_vestiging_parent_relation_is_not_duplicated_by_the_mobile_card()
     assert relaties.onderneming.start == "1991-03-01"
     assert relaties.onderneming.einde == ""
     assert relaties.ondernemingen == []
-    assert [(r.naam, r.agbcode, r.rol) for r in relaties.zorgverleners] == [
-        ("A. Testpersoon", "01999001", "Huisarts")
-    ]
+    assert [(r.naam, r.agbcode, r.rol) for r in relaties.zorgverleners] == [("A. Testpersoon", "01999001", "Huisarts")]
     assert relaties.vestigingen == []
 
 
@@ -845,15 +837,11 @@ def test_record_unknown_section_is_parse_error() -> None:
 def test_record_available_but_empty_section_is_an_empty_list() -> None:
     page, identity = identity_of("record_onderneming.html")
     # Heading present, zero cards: empty, not unavailable.
-    emptied = page.html.replace(
-        '<h3 class="h5 ">Huisartsenpraktijk 0100</h3>', '<h3 class="h5 ">KEEP</h3>'
-    )
+    emptied = page.html.replace('<h3 class="h5 ">Huisartsenpraktijk 0100</h3>', '<h3 class="h5 ">KEEP</h3>')
     start = emptied.index('<h3 class="h4">Mijn kwalificaties</h3>')
     end = emptied.index('<h3 class="h4">Mijn erkenningen</h3>')
     emptied = (
-        emptied[:start]
-        + '<h3 class="h4">Mijn kwalificaties</h3></div><div class="row g-4"></div><div>'
-        + emptied[end:]
+        emptied[:start] + '<h3 class="h4">Mijn kwalificaties</h3></div><div class="row g-4"></div><div>' + emptied[end:]
     )
 
     record = parse_record(html_page(emptied, url=page.url), identity, ["kwalificaties"])
@@ -952,10 +940,10 @@ def _reverse_table_columns(html: str) -> str:
     import re
 
     def reverse_row(match: re.Match[str]) -> str:
-        cells = re.findall(r"<t[hd]\b.*?</t[hd]>", match.group(1), flags=re.S)
+        cells = re.findall(r"<t[hd]\b.*?</t[hd]>", match.group(1), flags=re.DOTALL)
         return "<tr>" + "".join(reversed(cells)) + "</tr>"
 
-    return re.sub(r"<tr\b[^>]*>(.*?)</tr>", reverse_row, html, flags=re.S)
+    return re.sub(r"<tr\b[^>]*>(.*?)</tr>", reverse_row, html, flags=re.DOTALL)
 
 
 def test_search_reordered_columns_and_removed_table_styles_preserve_results() -> None:
@@ -969,9 +957,10 @@ def test_relations_reordered_columns_and_removed_caption_styles_preserve_results
     page, identity = identity_of("record_onderneming.html")
     changed = _reverse_table_columns(page.html).replace("visually-hidden", "new-caption")
     changed = changed.replace("card-table__body", "new-body")
-    assert parse_record(html_page(changed), identity, ["relaties"]).relaties == parse_record(
-        page, identity, ["relaties"]
-    ).relaties
+    assert (
+        parse_record(html_page(changed), identity, ["relaties"]).relaties
+        == parse_record(page, identity, ["relaties"]).relaties
+    )
 
 
 @pytest.mark.parametrize("replacement", ["Unknown", "Naam zorgverlener"])
@@ -989,12 +978,15 @@ def test_search_missing_headers_fail_instead_of_guessing_positions() -> None:
         parse_search(html_page(html))
 
 
-@pytest.mark.parametrize("section, heading", [
-    ("basisregistratie", "Basisregistratie"),
-    ("contact", "Contactgegevens"),
-    ("kwalificaties", "Mijn kwalificaties"),
-    ("erkenningen", "Mijn erkenningen"),
-])
+@pytest.mark.parametrize(
+    "section, heading",
+    [
+        ("basisregistratie", "Basisregistratie"),
+        ("contact", "Contactgegevens"),
+        ("kwalificaties", "Mijn kwalificaties"),
+        ("erkenningen", "Mijn erkenningen"),
+    ],
+)
 def test_renamed_requested_section_fails(section: str, heading: str) -> None:
     page, identity = identity_of("record_onderneming.html")
     html = page.html.replace(heading, "New heading")
@@ -1002,10 +994,13 @@ def test_renamed_requested_section_fails(section: str, heading: str) -> None:
         parse_record(html_page(html), identity, [section])
 
 
-@pytest.mark.parametrize("old, new", [
-    ("card-body", "new-body"),
-    ("Bij deze onderneming werken de volgende zorgverleners", "New relation caption"),
-])
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("card-body", "new-body"),
+        ("Bij deze onderneming werken de volgende zorgverleners", "New relation caption"),
+    ],
+)
 def test_unrecognized_content_cannot_be_reported_as_empty(old: str, new: str) -> None:
     page, identity = identity_of("record_onderneming.html")
     with pytest.raises(ParseError):
@@ -1021,9 +1016,10 @@ def test_identity_code_survives_styling_changes() -> None:
 def test_contact_values_survive_styling_changes() -> None:
     page, identity = identity_of("record_onderneming.html")
     changed = page.html.replace('class="mb-2 h5"', 'class="new-label"').replace("text-nowrap", "new-value")
-    assert parse_record(html_page(changed), identity, ["contact"]).contact == parse_record(
-        page, identity, ["contact"]
-    ).contact
+    assert (
+        parse_record(html_page(changed), identity, ["contact"]).contact
+        == parse_record(page, identity, ["contact"]).contact
+    )
 
 
 def test_unrequested_malformed_cards_do_not_break_basis_lookup() -> None:

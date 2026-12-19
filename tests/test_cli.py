@@ -55,9 +55,7 @@ def test_help_exits_zero() -> None:
     assert excinfo.value.code == 0
 
 
-def test_stdio_run_is_invoked_with_logging_on_stderr(
-    monkeypatch: pytest.MonkeyPatch, isolated_logging: None
-) -> None:
+def test_stdio_run_is_invoked_with_logging_on_stderr(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
     from vektis_mcp import server
 
     calls: list[str] = []
@@ -69,9 +67,7 @@ def test_stdio_run_is_invoked_with_logging_on_stderr(
     assert all(getattr(h, "stream", sys.stderr) is sys.stderr for h in logging.getLogger().handlers)
 
 
-def test_streamable_http_sets_host_and_port(
-    monkeypatch: pytest.MonkeyPatch, isolated_logging: None
-) -> None:
+def test_streamable_http_sets_host_and_port(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
     from vektis_mcp import server
 
     calls: list[str] = []
@@ -119,9 +115,7 @@ def test_streamable_http_drops_localhost_only_allowlist_for_other_binds(
     assert server.mcp.settings.transport_security is None
 
 
-def test_httpx_request_lines_are_kept_out_of_info_logs(
-    monkeypatch: pytest.MonkeyPatch, isolated_logging: None
-) -> None:
+def test_httpx_request_lines_are_kept_out_of_info_logs(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
     """httpx logs full URLs (and so AGB-codes) at INFO; the CLI silences that."""
     from vektis_mcp import server
 

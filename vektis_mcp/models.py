@@ -57,8 +57,16 @@ class OrganisatieFilters(AppliedFilters):
 class SearchResponse(BaseModel):
     results: list[SearchResult]
     returned_count: int = Field(ge=0, description="Number of returned results after local filtering and limit.")
-    source_total: int | None = Field(None, ge=0, description="Source match count before local filtering (ended rows included); 0 when the source said there were no results, null when the page carried no count.")
-    ended_hidden: int = Field(0, ge=0, description="Rows the source returned that were dropped because they have an einddatum and include_ended is false. Retry with include_ended=true to see them.")
+    source_total: int | None = Field(
+        None,
+        ge=0,
+        description="Source match count before local filtering (ended rows included); 0 when the source said there were no results, null when the page carried no count.",
+    )
+    ended_hidden: int = Field(
+        0,
+        ge=0,
+        description="Rows the source returned that were dropped because they have an einddatum and include_ended is false. Retry with include_ended=true to see them.",
+    )
     applied_filters: AppliedFilters
     has_more: bool = Field(description="More matching rows are known to exist beyond the returned limit.")
     source_truncated: bool = Field(description="Source render cap prevents inspecting all matches; narrow the search.")
@@ -109,7 +117,9 @@ class Kwalificatie(Period):
 
 
 class Erkenning(Period):
-    naam: str = Field(description="e.g. 'RIBIZ Artsen huisartsgeneeskunde', 'Inschrijving handelsregister', 'WTZA meldplicht'")
+    naam: str = Field(
+        description="e.g. 'RIBIZ Artsen huisartsgeneeskunde', 'Inschrijving handelsregister', 'WTZA meldplicht'"
+    )
     nummer: str = Field("", description="KvK- or BIG-nummer when the erkenning carries one")
 
 
@@ -117,8 +127,13 @@ class Relatie(Period):
     naam: str
     agbcode: str = ""
     rol: str = Field("", description="Rol / zorgaanbod / type column, whichever the table has")
-    adres: str = Field("", description="Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere")
-    beeindigd: bool = Field(False, description="True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.")
+    adres: str = Field(
+        "", description="Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere"
+    )
+    beeindigd: bool = Field(
+        False,
+        description="True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+    )
 
 
 class Relaties(BaseModel):
@@ -133,11 +148,16 @@ class Record(BaseModel):
     record_type: RecordType
     agbcode: str
     source_url: str
-    retrieved_at: datetime = Field(description="Time the source was fetched, with timezone; not the registry update time.")
+    retrieved_at: datetime = Field(
+        description="Time the source was fetched, with timezone; not the registry update time."
+    )
     status: Status
     naam: str
     requested_sections: list[RecordSection]
-    unavailable_sections: list[RecordSection] = Field(default_factory=list, description="Requested sections with a known expected absence (contact on individual providers). Unexpected missing sections are parse errors. Empty lists in available sections mean no entries.")
+    unavailable_sections: list[RecordSection] = Field(
+        default_factory=list,
+        description="Requested sections with a known expected absence (contact on individual providers). Unexpected missing sections are parse errors. Empty lists in available sections mean no entries.",
+    )
     basisregistratie: Basisregistratie | None = None
     contact: Contact | None = None
     kwalificaties: list[Kwalificatie] | None = None
@@ -148,7 +168,9 @@ class Record(BaseModel):
 class RecordResponse(BaseModel):
     outcome: Literal["found", "not_found", "ambiguous"]
     record: Record | None = None
-    candidates: list[SearchResult] = Field(default_factory=list, description="Alternatives for an ambiguous lookup; retry with record_type.")
+    candidates: list[SearchResult] = Field(
+        default_factory=list, description="Alternatives for an ambiguous lookup; retry with record_type."
+    )
 
 
 # --- agb_lookup_codes -------------------------------------------------------

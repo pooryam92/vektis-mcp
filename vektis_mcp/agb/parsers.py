@@ -70,7 +70,8 @@ from typing import Literal
 from urllib.parse import urljoin
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from selectolax.lexbor import LexborHTMLParser as HTMLParser, LexborNode as Node
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
+from selectolax.lexbor import LexborNode as Node
 
 from ..models import (
     Adres,
@@ -143,7 +144,7 @@ def _norm(value: str | None) -> str:
     """Collapse whitespace and strip nbsp / zero-width characters."""
     if not value:
         return ""
-    cleaned = value.replace("\xa0", " ").replace("​", "")
+    cleaned = value.replace("\xa0", " ").replace("\u200b", "")
     return " ".join(cleaned.split())
 
 
@@ -255,11 +256,19 @@ def _dl_pairs(scope: Node) -> list[tuple[str, str]]:
 # Column names come from table headings, never their visual position.
 _SEARCH_COLUMNS = ("type", "naam", "agbcode", "adres", "postcode", "plaats", "einddatum")
 _COLUMN_LABELS = {
-    "type": "type", "naam": "naam", "naam zorgverlener": "naam",
-    "naam onderneming / vestiging": "naam", "agb-code": "agbcode",
-    "adres": "adres", "postcode": "postcode", "plaats": "plaats",
-    "einddatum": "einddatum", "start": "start", "einde": "einde",
-    "rol": "rol", "zorgaanbod": "rol",
+    "type": "type",
+    "naam": "naam",
+    "naam zorgverlener": "naam",
+    "naam onderneming / vestiging": "naam",
+    "agb-code": "agbcode",
+    "adres": "adres",
+    "postcode": "postcode",
+    "plaats": "plaats",
+    "einddatum": "einddatum",
+    "start": "start",
+    "einde": "einde",
+    "rol": "rol",
+    "zorgaanbod": "rol",
 }
 
 
@@ -487,7 +496,8 @@ def _header_type(header: Node) -> RecordType | None:
 
 def _header_code(header: Node) -> str:
     codes = {
-        _text(node) for node in header.css("*")
+        _text(node)
+        for node in header.css("*")
         if not list(node.iter(include_text=False)) and _CODE_RE.fullmatch(_text(node))
     }
     if len(codes) > 1:
@@ -549,9 +559,7 @@ def parse_record_identity(
     breadcrumb_type, breadcrumb_name = _breadcrumb(tree)
     header_type = _header_type(header)
     if breadcrumb_type and header_type and breadcrumb_type != header_type:
-        raise ParseError(
-            f"breadcrumb says {breadcrumb_type!r} but the header says {header_type!r}"
-        )
+        raise ParseError(f"breadcrumb says {breadcrumb_type!r} but the header says {header_type!r}")
     record_type = breadcrumb_type or header_type
     if record_type is None:
         raise ParseError("detail page shows no record type")
@@ -561,14 +569,10 @@ def parse_record_identity(
     shown_code = _header_code(header)
     if record_type == "vestiging":
         if shown_code not in ("", "-") and shown_code != expected_code:
-            raise ParseError(
-                f"vestiging page shows code {shown_code!r}, expected {expected_code!r}"
-            )
+            raise ParseError(f"vestiging page shows code {shown_code!r}, expected {expected_code!r}")
         echoed = _echoed_code(tree, page.url)
         if echoed and echoed != expected_code:
-            raise ParseError(
-                f"vestiging page echoes code {echoed!r}, expected {expected_code!r}"
-            )
+            raise ParseError(f"vestiging page echoes code {echoed!r}, expected {expected_code!r}")
         agbcode = expected_code
     else:
         if not _CODE_RE.match(shown_code):
@@ -660,8 +664,9 @@ def parse_record(
     }
 
     unavailable = [section for section in requested if not available[section]]
-    unexpected = [section for section in unavailable
-                  if not (section == "contact" and identity.record_type == "zorgverlener")]
+    unexpected = [
+        section for section in unavailable if not (section == "contact" and identity.record_type == "zorgverlener")
+    ]
     if unexpected:
         raise ParseError(
             f"requested sections missing or unrecognized: {', '.join(unexpected)}; "
@@ -713,8 +718,7 @@ def _section_errors(section: RecordSection) -> Iterator[None]:
         yield
     except ParseError as exc:
         raise ParseError(
-            f"section {section!r}: {exc}; the other sections may still parse "
-            f"if you retry without {section!r}"
+            f"section {section!r}: {exc}; the other sections may still parse if you retry without {section!r}"
         ) from exc
 
 
@@ -747,6 +751,7 @@ def _parse_status(tree: HTMLParser) -> Status:
 
 
 # Basisregistratie
+
 
 def _basisregistratie_section(tree: HTMLParser) -> Node | None:
     heading = _find_by_text(tree, "h1, h2, h3, h4, h5, h6", "Basisregistratie")
@@ -782,6 +787,7 @@ def _parse_basisregistratie(section: Node | None) -> Basisregistratie:
 
 
 # Contactgegevens
+
 
 def _contact_container(tree: HTMLParser) -> Node | None:
     """The `div.container` that holds the "Contactgegevens" heading."""
@@ -829,8 +835,7 @@ def _parse_contact(container: Node | None) -> Contact:
                 )
             )
 
-    if not any(_contact_block(container, label) is not None
-               for label in ("Adresgegevens", "E-mail", "Telefoonnummer")):
+    if not any(_contact_block(container, label) is not None for label in ("Adresgegevens", "E-mail", "Telefoonnummer")):
         raise ParseError("Contactgegevens has no recognized contact blocks")
     if address_block is not None and not adressen and _text(address_block) != "Adresgegevens":
         raise ParseError("address block contains unrecognized addresses")
@@ -861,6 +866,7 @@ def _first_contact_value(container: Node, label: str) -> str:
 
 
 # Bevoegdheden: kwalificaties and erkenningen
+
 
 def _cards_container(tree: HTMLParser, heading_text: str) -> Node | None:
     """The `div.row` of cards that follows a "Mijn …" sub-heading."""
@@ -1000,13 +1006,8 @@ def _relation_tables(tree: HTMLParser) -> list[tuple[str, tuple[str, ...], Node]
                 table = caption.parent
                 if table is None or table.tag != "table":
                     raise ParseError("relation caption is not inside a table")
-                if any(
-                    _RECORD_LINK_MARKER in (link.attributes.get("href") or "")
-                    for link in table.css("a[href]")
-                ):
-                    raise ParseError(
-                        f"empty-state relation table {caption_text!r} lists records"
-                    )
+                if any(_RECORD_LINK_MARKER in (link.attributes.get("href") or "") for link in table.css("a[href]")):
+                    raise ParseError(f"empty-state relation table {caption_text!r} lists records")
                 empty_tables.add(table.mem_id)
                 continue
             raise ParseError(f"unrecognized detail table caption: {caption_text!r}")
@@ -1057,9 +1058,7 @@ def _parse_relaties(tables: list[tuple[str, tuple[str, ...], Node]], as_of: date
 def _parse_relation_row(row: Node, columns: tuple[str, ...], as_of: date) -> Relatie:
     cells = _children(row, "td")
     if len(cells) != len(columns):
-        raise ParseError(
-            f"relation row has {len(cells)} cells, expected {len(columns)}"
-        )
+        raise ParseError(f"relation row has {len(cells)} cells, expected {len(columns)}")
     values = dict(zip(columns, cells, strict=True))
 
     name_cell = values["naam"]

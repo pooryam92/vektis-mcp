@@ -26,6 +26,7 @@ from vektis_mcp.settings import Settings
 
 FIXTURES = Path(__file__).parent / "fixtures" / "agb"
 
+
 def fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
@@ -132,13 +133,11 @@ def duplicate_first_row(html: str) -> str:
     end = html.index("</tr>", start) + len("</tr>")
     row = html[start:end]
     count = int(re.search(r"(\d+) Zoekresultaten", html).group(1))
-    return (
-        html[:end] + row + html[end:]
-    ).replace(f"{count} Zoekresultaten", f"{count + 1} Zoekresultaten")
+    return (html[:end] + row + html[end:]).replace(f"{count} Zoekresultaten", f"{count + 1} Zoekresultaten")
 
 
 def without_cap_marker(html: str) -> str:
-    return re.sub(r'<div class="alert-warning alert" id="500PlusAlert".*?</div></div></div>', "", html, flags=re.S)
+    return re.sub(r'<div class="alert-warning alert" id="500PlusAlert".*?</div></div></div>', "", html, flags=re.DOTALL)
 
 
 ROW_TEMPLATE = """
@@ -171,7 +170,7 @@ def synthetic_results(row_count: int, *, count_heading: int | None, cap_marker: 
     heading = f'<h2 class="h3 mt-4">{count_heading} Zoekresultaten</h2>' if count_heading is not None else ""
     marker = (
         '<div class="alert-warning alert" id="500PlusAlert" role="alert"><div class="d-flex gap-1">'
-        "<div class=\"flex-grow-1\">Er zijn meer dan 500 resultaten: niet alle resultaten worden "
+        '<div class="flex-grow-1">Er zijn meer dan 500 resultaten: niet alle resultaten worden '
         "getoond.</div></div></div>"
         if cap_marker
         else ""
@@ -182,7 +181,7 @@ def synthetic_results(row_count: int, *, count_heading: int | None, cap_marker: 
         f'<div id="resultsContainer">{heading}{marker}'
         '<div class="card-table-container"><table class="card-table table table-striped js-datatable">'
         '<caption class="visually-hidden">Resultaten</caption>'
-        '<thead><tr><th>Type</th><th>Naam zorgverlener</th><th>AGB-code</th><th>Adres</th><th>Postcode</th><th>Plaats</th><th>Einddatum</th></tr></thead>'
+        "<thead><tr><th>Type</th><th>Naam zorgverlener</th><th>AGB-code</th><th>Adres</th><th>Postcode</th><th>Plaats</th><th>Einddatum</th></tr></thead>"
         f'<tbody class="card-table__body">{rows}</tbody></table></div>'
         "</div></section></main></body></html>"
     )
@@ -312,14 +311,12 @@ async def test_search_reports_ended_rows_it_hid() -> None:
     """A code search that only matches an ended record must not look like
     'no such code': results is empty, but ended_hidden says why."""
     ended_only = re.sub(
-        r"<tr>(?:(?!</tr>).)*?zorgverlener-0199900[12].*?</tr>", "", RESULTS_ZORGVERLENER, flags=re.S
+        r"<tr>(?:(?!</tr>).)*?zorgverlener-0199900[12].*?</tr>", "", RESULTS_ZORGVERLENER, flags=re.DOTALL
     ).replace("4 Zoekresultaten", "2 Zoekresultaten")
     service, _, _ = build(searching(ended_only))
 
     hidden = await service.search(build_search_criteria("zorgverlener", query="019990"), limit=25)
-    shown = await service.search(
-        build_search_criteria("zorgverlener", query="019990", include_ended=True), limit=25
-    )
+    shown = await service.search(build_search_criteria("zorgverlener", query="019990", include_ended=True), limit=25)
 
     assert (hidden.results, hidden.source_total, hidden.ended_hidden) == ([], 2, 2)
     assert [r.agbcode for r in shown.results] == ["01999009", "01999010"]
@@ -329,9 +326,7 @@ async def test_search_reports_ended_rows_it_hid() -> None:
 async def test_search_include_ended_keeps_every_row() -> None:
     service, _, _ = build(searching(RESULTS_ZORGVERLENER))
 
-    response = await service.search(
-        build_search_criteria("zorgverlener", query="01999", include_ended=True), limit=25
-    )
+    response = await service.search(build_search_criteria("zorgverlener", query="01999", include_ended=True), limit=25)
 
     assert [r.agbcode for r in response.results] == ["01999001", "01999002", "01999009", "01999010"]
     assert [r.einddatum for r in response.results[2:]] == ["2024-03-04", "2024-12-31"]
@@ -342,9 +337,7 @@ async def test_search_include_ended_keeps_every_row() -> None:
 async def test_search_limit_reports_known_extra_matches() -> None:
     service, _, _ = build(searching(RESULTS_ZORGVERLENER))
 
-    response = await service.search(
-        build_search_criteria("zorgverlener", query="01999", include_ended=True), limit=3
-    )
+    response = await service.search(build_search_criteria("zorgverlener", query="01999", include_ended=True), limit=3)
 
     assert response.returned_count == 3
     assert response.has_more is True
@@ -399,9 +392,7 @@ async def test_search_applied_filters_echo_the_normalized_inputs() -> None:
 async def test_search_zorgverlener_applied_filters_omit_location_fields() -> None:
     service, _, _ = build(searching(RESULTS_ZORGVERLENER))
 
-    response = await service.search(
-        build_search_criteria("zorgverlener", query=" 01999 ", zorgsoort="01"), limit=25
-    )
+    response = await service.search(build_search_criteria("zorgverlener", query=" 01999 ", zorgsoort="01"), limit=25)
 
     assert response.applied_filters.model_dump() == {
         "query": "01999",
@@ -414,9 +405,7 @@ async def test_search_zorgverlener_applied_filters_omit_location_fields() -> Non
 async def test_search_applied_filters_report_no_kwalificaties_as_null() -> None:
     service, _, _ = build(searching(RESULTS_ORGANISATIE))
 
-    response = await service.search(
-        build_search_criteria("organisatie", query="Praktijk", kwalificaties=[]), limit=25
-    )
+    response = await service.search(build_search_criteria("organisatie", query="Praktijk", kwalificaties=[]), limit=25)
 
     assert response.applied_filters.kwalificaties is None
     assert response.applied_filters.include_ended is False
@@ -484,9 +473,7 @@ async def test_search_cap_marker_and_limit_both_report_more() -> None:
 
 
 async def test_search_count_above_rows_at_the_cap_is_truncation() -> None:
-    service, _, _ = build(
-        searching(synthetic_results(RENDER_CAP, count_heading=800, cap_marker=False))
-    )
+    service, _, _ = build(searching(synthetic_results(RENDER_CAP, count_heading=800, cap_marker=False)))
 
     response = await service.search(build_search_criteria("zorgverlener", query="01"), limit=25)
 
@@ -502,9 +489,7 @@ async def test_search_count_mismatch_below_the_cap_is_a_parse_error() -> None:
 
 
 async def test_search_full_cap_page_without_evidence_is_indeterminate() -> None:
-    service, _, _ = build(
-        searching(synthetic_results(RENDER_CAP, count_heading=None, cap_marker=False))
-    )
+    service, _, _ = build(searching(synthetic_results(RENDER_CAP, count_heading=None, cap_marker=False)))
 
     with pytest.raises(ParseError, match="completeness is indeterminate"):
         await service.search(build_search_criteria("zorgverlener", query="01"), limit=25)
@@ -589,7 +574,7 @@ async def test_get_record_wrong_type_page_is_a_parse_error() -> None:
 
 
 async def test_get_record_ambiguous_across_types() -> None:
-    service, source, _ = build(
+    service, _source, _ = build(
         records(
             {
                 ZV_URL: (200, RECORD_ZORGVERLENER),
@@ -708,9 +693,7 @@ async def test_get_record_empty_section_list_is_identity_and_status_only() -> No
 async def test_get_record_explicit_sections_report_what_the_page_lacks() -> None:
     service, source, _ = build(records({ZV_URL: (200, RECORD_ZORGVERLENER)}))
 
-    record = (
-        await service.get_record(ZV_CODE, "zorgverlener", ["contact", "relaties", "contact"])
-    ).record
+    record = (await service.get_record(ZV_CODE, "zorgverlener", ["contact", "relaties", "contact"])).record
 
     assert record is not None
     # Deduplicated, order preserved; a zorgverlener page has no Contactgegevens.

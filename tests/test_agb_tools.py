@@ -24,6 +24,7 @@ import httpx
 import pytest
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
+
 # `streamablehttp_client` is the deprecated alias of this in mcp 1.30.0.
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.memory import create_connected_server_and_client_session
@@ -188,13 +189,16 @@ async def test_sections_description_says_where_the_kvk_nummer_lives() -> None:
     assert "substring" in plaats and "postcode" in plaats
 
 
-@pytest.mark.parametrize("tool, arguments, expected", [
-    ("agb_search_organisaties", {"postcode": "94"}, "postcode needs four digits"),
-    ("agb_search_organisaties", {"kvknummer": "KvK123"}, "kvknummer must be 1 to 12 digits"),
-    ("agb_get_record", {"agbcode": "1000451"}, "agbcode must be exactly eight digits"),
-    ("agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "1"}, "zorgsoort must be a two-digit code"),
-    ("agb_search_zorgverleners", {"query": " "}, "query must contain an AGB-code or a name"),
-])
+@pytest.mark.parametrize(
+    "tool, arguments, expected",
+    [
+        ("agb_search_organisaties", {"postcode": "94"}, "postcode needs four digits"),
+        ("agb_search_organisaties", {"kvknummer": "KvK123"}, "kvknummer must be 1 to 12 digits"),
+        ("agb_get_record", {"agbcode": "1000451"}, "agbcode must be exactly eight digits"),
+        ("agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "1"}, "zorgsoort must be a two-digit code"),
+        ("agb_search_zorgverleners", {"query": " "}, "query must contain an AGB-code or a name"),
+    ],
+)
 async def test_argument_errors_read_plainly(tool: str, arguments: dict, expected: str) -> None:
     async with connected() as session:  # no request may be made for bad input
         result = await session.call_tool(tool, arguments)
@@ -234,16 +238,17 @@ async def test_search_zorgverleners_returns_structured_content() -> None:
     assert response.ended_hidden == 2
     # People search takes no location filters, so it does not echo them.
     assert set(result.structuredContent["applied_filters"]) == {
-        "query", "zorgsoort", "kwalificaties", "include_ended",
+        "query",
+        "zorgsoort",
+        "kwalificaties",
+        "include_ended",
     }
 
 
 async def test_search_organisaties_accepts_location_filters() -> None:
     html = fixture("search_results_organisatie.html")
     async with connected(searching(html)) as session:
-        result = await session.call_tool(
-            "agb_search_organisaties", {"plaats": " Teststad ", "postcode": "1234 ab"}
-        )
+        result = await session.call_tool("agb_search_organisaties", {"plaats": " Teststad ", "postcode": "1234 ab"})
 
     response = OrganisatieSearchResponse.model_validate(result.structuredContent)
     assert [r.record_type for r in response.results] == ["onderneming", "vestiging"]
@@ -262,9 +267,7 @@ async def test_search_organisaties_without_a_criterion_is_a_tool_error() -> None
 
 async def test_unknown_kwalificatie_is_a_tool_error() -> None:
     async with connected() as session:
-        result = await session.call_tool(
-            "agb_search_zorgverleners", {"query": "01999", "kwalificaties": ["9999"]}
-        )
+        result = await session.call_tool("agb_search_zorgverleners", {"query": "01999", "kwalificaties": ["9999"]})
 
     assert result.isError is True
     assert "Unknown kwalificatie codes" in text_of(result)
@@ -318,9 +321,7 @@ async def test_unparseable_page_is_a_tool_error() -> None:
 async def test_get_record_found() -> None:
     pages = {f"{RECORD_BASE}zorgverlener-{ZV_CODE}": (200, RECORD_ZORGVERLENER)}
     async with connected(records(pages)) as session:
-        result = await session.call_tool(
-            "agb_get_record", {"agbcode": ZV_CODE, "record_type": "zorgverlener"}
-        )
+        result = await session.call_tool("agb_get_record", {"agbcode": ZV_CODE, "record_type": "zorgverlener"})
 
     response = RecordResponse.model_validate(result.structuredContent)
     assert response.outcome == "found"
@@ -415,9 +416,7 @@ async def test_get_record_vestiging_resolves_from_the_slug_url() -> None:
     code = "71999001"
     pages = {f"{RECORD_BASE}vestiging-{encode_vestiging_slug(code)}": (200, fixture("record_vestiging.html"))}
     async with connected(records(pages)) as session:
-        result = await session.call_tool(
-            "agb_get_record", {"agbcode": code, "record_type": "vestiging"}
-        )
+        result = await session.call_tool("agb_get_record", {"agbcode": code, "record_type": "vestiging"})
 
     response = RecordResponse.model_validate(result.structuredContent)
     assert response.outcome == "found"
@@ -431,12 +430,8 @@ async def test_get_record_vestiging_resolves_from_the_slug_url() -> None:
 async def test_lookup_codes_needs_no_network() -> None:
     async with connected() as session:  # any request would fail the test
         listing = await session.call_tool("agb_lookup_codes", {"entity_kind": "zorgverlener"})
-        narrowed = await session.call_tool(
-            "agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "01"}
-        )
-        searched = await session.call_tool(
-            "agb_lookup_codes", {"entity_kind": "organisatie", "query": "huisarts"}
-        )
+        narrowed = await session.call_tool("agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "01"})
+        searched = await session.call_tool("agb_lookup_codes", {"entity_kind": "organisatie", "query": "huisarts"})
 
     assert listing.isError is False
     kinds = {match["kind"] for match in listing.structuredContent["results"]}
@@ -455,9 +450,7 @@ async def test_lookup_codes_needs_no_network() -> None:
 
 async def test_lookup_codes_unknown_zorgsoort_is_a_tool_error() -> None:
     async with connected() as session:
-        result = await session.call_tool(
-            "agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "99"}
-        )
+        result = await session.call_tool("agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "99"})
 
     assert result.isError is True
     assert "Unknown zorgsoort" in text_of(result)
@@ -493,9 +486,7 @@ async def test_streamable_http_transport_lists_tools() -> None:
 
     port = free_port()
     server.configure(httpx.MockTransport(no_network))
-    config = uvicorn.Config(
-        server.mcp.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning"
-    )
+    config = uvicorn.Config(server.mcp.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning")
     http = uvicorn.Server(config)
     serving = asyncio.create_task(http.serve())
     try:
@@ -506,11 +497,13 @@ async def test_streamable_http_transport_lists_tools() -> None:
         if not http.started:
             pytest.skip("the HTTP runner did not come up in time")
 
-        async with streamable_http_client(f"http://127.0.0.1:{port}/mcp") as (read, write, _):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                listed = await session.list_tools()
-                result = await session.call_tool("agb_lookup_codes", {"entity_kind": "organisatie"})
+        async with (
+            streamable_http_client(f"http://127.0.0.1:{port}/mcp") as (read, write, _),
+            ClientSession(read, write) as session,
+        ):
+            await session.initialize()
+            listed = await session.list_tools()
+            result = await session.call_tool("agb_lookup_codes", {"entity_kind": "organisatie"})
     finally:
         http.should_exit = True
         await serving
@@ -523,9 +516,7 @@ async def test_streamable_http_transport_lists_tools() -> None:
 # --- stdio subprocess --------------------------------------------------------
 
 
-async def test_stdio_subprocess_speaks_only_mcp_on_stdout(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+async def test_stdio_subprocess_speaks_only_mcp_on_stdout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """`uv run vektis-mcp` must start on real env defaults with stdout clean.
 
     Nothing here mocks the transport, so this also proves the lifespan performs
@@ -545,10 +536,9 @@ async def test_stdio_subprocess_speaks_only_mcp_on_stdout(
         cwd=str(PROJECT_ROOT),
     )
     with errlog.open("w", encoding="utf-8") as stream:
-        async with stdio_client(params, errlog=stream) as (read, write):
-            async with ClientSession(read, write) as session:
-                init = await session.initialize()
-                listed = await session.list_tools()
+        async with stdio_client(params, errlog=stream) as (read, write), ClientSession(read, write) as session:
+            init = await session.initialize()
+            listed = await session.list_tools()
 
     assert init.serverInfo.name == "vektis"
     assert [tool.name for tool in listed.tools] == list(EXPECTED_PROPERTIES)

@@ -9,10 +9,11 @@ tests run instantly.
 
 from __future__ import annotations
 
-import anyio
 import asyncio
 from pathlib import Path
 
+import anyio
+import anyio.lowlevel
 import httpx
 import pytest
 
@@ -187,13 +188,15 @@ async def test_search_organisatie_sends_location_fields_and_both_tab_value():
     await client.search(ORGANISATIE)
 
     assert source.bodies() == [
-        f"_token={FIXTURE_TOKEN}"
-        "&zorgpartijtype=onderneming%2Cvestiging"
-        "&agbcode="
-        "&zorgsoort=01"
-        "&plaats=Assen"
-        "&postcode=9403"
-        "&kvknummer="
+        (
+            f"_token={FIXTURE_TOKEN}"
+            "&zorgpartijtype=onderneming%2Cvestiging"
+            "&agbcode="
+            "&zorgsoort=01"
+            "&plaats=Assen"
+            "&postcode=9403"
+            "&kvknummer="
+        )
     ]
 
 
@@ -609,7 +612,7 @@ async def test_pacer_paces_across_clients_and_operations():
 
     await client.search(ZORGVERLENER)
     # Same pacer, a brand new transaction-scoped client: still paced.
-    source._handler = record  # noqa: SLF001 - swap the script, keep the recorder
+    source._handler = record
     await client.fetch_record(RECORD_URL)
 
     assert len(source.requests) == 4
@@ -681,9 +684,7 @@ async def test_fetch_record_returns_404_pages_as_a_source_page():
 
     client, source, _ = build(handler)
 
-    page = await client.fetch_record(
-        "https://www.vektis.nl/agb-register/zorgverlener-99999999"
-    )
+    page = await client.fetch_record("https://www.vektis.nl/agb-register/zorgverlener-99999999")
 
     assert page.status_code == 404
     assert page.html == html
@@ -751,9 +752,7 @@ async def test_fetch_record_follows_one_bounded_redirect():
 
     client, source, _ = build(handler)
 
-    page = await client.fetch_record(
-        "https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d"
-    )
+    page = await client.fetch_record("https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d")
 
     assert page.url == target
     assert len(source.requests) == 2
@@ -863,7 +862,7 @@ class ClosingTransport(httpx.MockTransport):
         self.closed = False
 
     async def aclose(self) -> None:
-        await anyio.sleep(0)
+        await anyio.lowlevel.checkpoint()
         self.closed = True
 
 

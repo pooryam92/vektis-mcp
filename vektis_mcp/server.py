@@ -205,10 +205,19 @@ def _translated_errors() -> Iterator[None]:
 @mcp.tool(annotations=_LIVE_TOOL)
 async def agb_search_zorgverleners(
     ctx: Context,
-    query: str = Field(min_length=1, pattern=r"\S", description="AGB-code or name. Digits match as a substring of the code, letters match the name."),
+    query: str = Field(
+        min_length=1,
+        pattern=r"\S",
+        description="AGB-code or name. Digits match as a substring of the code, letters match the name.",
+    ),
     zorgsoort: ZorgsoortZorgverlener | None = Field(None, description=ZORGSOORT_ZORGVERLENER_DESC),
-    kwalificaties: list[str] | None = Field(None, description="Four-digit kwalificatie codes to filter on, e.g. ['0101']. See agb_lookup_codes."),
-    include_ended: bool = Field(False, description="Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden."),
+    kwalificaties: list[str] | None = Field(
+        None, description="Four-digit kwalificatie codes to filter on, e.g. ['0101']. See agb_lookup_codes."
+    ),
+    include_ended: bool = Field(
+        False,
+        description="Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden.",
+    ),
     limit: int = Field(25, ge=1, le=500, description="Maximum results to return, 1 to 500. There is no offset."),
 ) -> SearchResponse:
     """Search the AGB-register for individual zorgverleners (huisartsen, tandartsen, fysiotherapeuten, ...).
@@ -230,13 +239,30 @@ async def agb_search_zorgverleners(
 @mcp.tool(annotations=_LIVE_TOOL)
 async def agb_search_organisaties(
     ctx: Context,
-    query: str | None = Field(None, description="AGB-code or name. Digits match as a substring of the code, letters match the name. May be omitted when filtering on plaats, postcode or kvknummer."),
+    query: str | None = Field(
+        None,
+        description="AGB-code or name. Digits match as a substring of the code, letters match the name. May be omitted when filtering on plaats, postcode or kvknummer.",
+    ),
     zorgsoort: ZorgsoortOrganisatie | None = Field(None, description=ZORGSOORT_ORGANISATIE_DESC),
-    kwalificaties: list[str] | None = Field(None, description="Four-digit kwalificatie codes to filter on, e.g. ['0100']. See agb_lookup_codes."),
-    plaats: str | None = Field(None, description="City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results."),
-    postcode: str | None = Field(None, description="Postcode prefix: four digits, optionally followed by two letters, e.g. '9403' or '9403AA'.", pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$"),
-    kvknummer: str | None = Field(None, description="KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'.", pattern=r"^[0-9]{1,12}$"),
-    include_ended: bool = Field(False, description="Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden."),
+    kwalificaties: list[str] | None = Field(
+        None, description="Four-digit kwalificatie codes to filter on, e.g. ['0100']. See agb_lookup_codes."
+    ),
+    plaats: str | None = Field(
+        None,
+        description="City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results.",
+    ),
+    postcode: str | None = Field(
+        None,
+        description="Postcode prefix: four digits, optionally followed by two letters, e.g. '9403' or '9403AA'.",
+        pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$",
+    ),
+    kvknummer: str | None = Field(
+        None, description="KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'.", pattern=r"^[0-9]{1,12}$"
+    ),
+    include_ended: bool = Field(
+        False,
+        description="Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden.",
+    ),
     limit: int = Field(25, ge=1, le=500, description="Maximum results to return, 1 to 500. There is no offset."),
 ) -> OrganisatieSearchResponse:
     """Search the AGB-register for ondernemingen (businesses) and vestigingen (locations).
@@ -264,7 +290,9 @@ async def agb_search_organisaties(
 @mcp.tool(annotations=_LIVE_TOOL)
 async def agb_get_record(
     ctx: Context,
-    agbcode: str = Field(description="Eight-digit AGB-code, leading zeros included, e.g. '01000451'.", pattern=r"^[0-9]{8}$"),
+    agbcode: str = Field(
+        description="Eight-digit AGB-code, leading zeros included, e.g. '01000451'.", pattern=r"^[0-9]{8}$"
+    ),
     record_type: RecordType | None = Field(
         None,
         description="zorgverlener (person), onderneming (business) or vestiging (location). "
@@ -302,7 +330,10 @@ async def agb_get_record(
 def agb_lookup_codes(
     entity_kind: Side = Field(description="zorgverlener for people or organisatie for businesses and locations."),
     zorgsoort: str | None = Field(None, description="Optional two-digit parent zorgsoort code.", pattern=r"^[0-9]{2}$"),
-    query: str | None = Field(None, description="Optional code or label substring, matched case-insensitively. Return all matches; never guess an ambiguous label."),
+    query: str | None = Field(
+        None,
+        description="Optional code or label substring, matched case-insensitively. Return all matches; never guess an ambiguous label.",
+    ),
 ) -> CodeLookupResponse:
     """Discover zorgsoort and kwalificatie filter codes and labels.
 

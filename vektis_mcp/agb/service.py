@@ -125,7 +125,9 @@ def build_search_criteria(
     if side == "zorgverlener":
         if cleaned["query"] is None:
             raise InvalidInput("query is required: pass an AGB-code or a name to search for.")
-    elif not any((cleaned["query"], *(cleaned[name] for name in _ORGANISATIE_ONLY), zorgsoort_code, kwalificatie_codes)):
+    elif not any(
+        (cleaned["query"], *(cleaned[name] for name in _ORGANISATIE_ONLY), zorgsoort_code, kwalificatie_codes)
+    ):
         raise InvalidInput(
             "Organisation search needs at least one criterion: query, plaats, postcode, "
             "kvknummer, zorgsoort or kwalificaties."
@@ -180,8 +182,7 @@ class AgbService:
             source_truncated=_source_truncated(parsed),
         )
         logger.info(
-            "op=search side=%s rows=%d deduped=%d matching=%d ended_hidden=%d returned=%d "
-            "source_total=%s truncated=%s",
+            "op=search side=%s rows=%d deduped=%d matching=%d ended_hidden=%d returned=%d source_total=%s truncated=%s",
             criteria.side,
             parsed.raw_row_count,
             len(deduped),
@@ -237,9 +238,7 @@ class AgbService:
         if not (len(code) == 8 and code.isascii() and code.isdigit()):
             raise InvalidInput(f"agbcode must be eight digits, got {agbcode!r}.")
         if record_type is not None and record_type not in RECORD_TYPES:
-            raise InvalidInput(
-                f"Unknown record_type {record_type!r}; expected zorgverlener, onderneming or vestiging."
-            )
+            raise InvalidInput(f"Unknown record_type {record_type!r}; expected zorgverlener, onderneming or vestiging.")
         wanted = list(DEFAULT_SECTIONS) if sections is None else list(sections)
 
         found: list[tuple[RecordIdentity, SourcePage]] = []

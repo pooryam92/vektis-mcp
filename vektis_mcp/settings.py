@@ -15,8 +15,7 @@ USER_AGENT_VAR = "VEKTIS_USER_AGENT"
 #: Plain mainstream-browser string so the traffic looks like any other
 #: visitor of the public form rather than a named tool.
 DEFAULT_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 )
 
 

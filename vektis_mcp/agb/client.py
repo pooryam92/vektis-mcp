@@ -171,8 +171,7 @@ class AgbClient:
             except SessionExpired as exc:
                 if expiry_restarts >= 1:
                     raise SourceUnavailable(
-                        f"{op}: the source expired the session twice in a row "
-                        f"after {attempt} attempts ({exc})"
+                        f"{op}: the source expired the session twice in a row after {attempt} attempts ({exc})"
                     ) from exc
                 expiry_restarts += 1
                 logger.info(
@@ -184,8 +183,7 @@ class AgbClient:
             except _Transient as exc:
                 if retries_used >= self._settings.max_retries:
                     raise SourceUnavailable(
-                        f"{op}: no usable response after {attempt} attempts "
-                        f"({exc.message})"
+                        f"{op}: no usable response after {attempt} attempts ({exc.message})"
                     ) from exc
                 retries_used += 1
                 logger.info(
@@ -279,9 +277,7 @@ class AgbClient:
                 # means the session never carried our query.
                 raise SessionExpired("the search redirected back to the search form")
             if final.status_code != 200:
-                raise SourceUnavailable(
-                    f"search: the results page answered {final.status_code}"
-                )
+                raise SourceUnavailable(f"search: the results page answered {final.status_code}")
             return self._page(final, final_url)
 
     async def _fetch_record_once(
@@ -311,9 +307,7 @@ class AgbClient:
                 allow_not_found=True,
             )
             if final.status_code not in (200, 404):
-                raise SourceUnavailable(
-                    f"fetch_record: the detail page answered {final.status_code}"
-                )
+                raise SourceUnavailable(f"fetch_record: the detail page answered {final.status_code}")
             return self._page(final, _bare(str(final.request.url)))
 
     # -- form body -----------------------------------------------------------
@@ -437,15 +431,11 @@ class AgbClient:
         hops = 0
         while response.is_redirect:
             if hops >= MAX_REDIRECTS:
-                raise SourceUnavailable(
-                    f"{op}: the source kept redirecting after {MAX_REDIRECTS} hops"
-                )
+                raise SourceUnavailable(f"{op}: the source kept redirecting after {MAX_REDIRECTS} hops")
             hops += 1
             location = response.headers.get("location")
             if not location:
-                raise SourceUnavailable(
-                    f"{op}: the source answered {response.status_code} without a Location"
-                )
+                raise SourceUnavailable(f"{op}: the source answered {response.status_code} without a Location")
             # Verified before any I/O: absolute https URL on the Vektis host.
             target = urljoin(str(response.request.url), location)
             response = await self._request(
@@ -580,6 +570,5 @@ class AgbClient:
 
     def _deadline_exceeded(self, op: str) -> SourceUnavailable:
         return SourceUnavailable(
-            f"{op}: the {self._settings.tool_deadline_seconds:g}s deadline "
-            "elapsed before the source answered"
+            f"{op}: the {self._settings.tool_deadline_seconds:g}s deadline elapsed before the source answered"
         )

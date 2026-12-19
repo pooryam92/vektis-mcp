@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from vektis_mcp.settings import DEFAULT_USER_AGENT, Settings
@@ -48,7 +50,7 @@ def test_from_env_reads_the_process_environment(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_from_env_is_frozen() -> None:
-    with pytest.raises(Exception):
+    with pytest.raises(dataclasses.FrozenInstanceError):
         Settings().http_timeout_seconds = 1  # type: ignore[misc]
 
 
