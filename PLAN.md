@@ -20,10 +20,9 @@
 - [ ] Progress updates and client messages
 - [ ] Response caching and error handling middleware
 
-## 4. Extra MCP features
+## 4. Record resource
 
 - [ ] Record resource (`vektis://agb/{record_type}/{agbcode}`)
-- [ ] Two or three prompts (check a provider, find providers in an area, who works where)
 
 ## 5. Docs
 
@@ -51,6 +50,7 @@
 ## Later
 
 - Interactive views in the chat
+- Prompts (check a provider, find providers in an area, who works where)
 - Release: CI, PyPI, MCP Registry
 
 ## Dropped
