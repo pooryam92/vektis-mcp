@@ -34,11 +34,14 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   in `<head>`, which holds a different value.
 - **Two `zorgsoort` selects** share the name (people and organisations); send
   exactly one value.
-- **`kwalificaties[]`:** a repeated bracketed key, not comma-joined. Whether
-  several values are OR-ed or AND-ed is **not verified**.
+- **`kwalificaties[]`:** a repeated bracketed key, not comma-joined. Several
+  values are OR-ed: plaats Sassenheim gave 16 results for `0100`, 14 for `0400`
+  and 30 for both (2026-12-19).
 - **`plaats`** is a case-insensitive substring match: "Assen" also returned
   Wassenaar, Sassenheim, Assendelft, Vaassen and Assenede (Belgium).
-  **`postcode`** is a prefix match. **`kvknummer`** wasn't tested live.
+  **`postcode`** is a prefix match. **`kvknummer`** is a substring match: the
+  full 8-digit number, a 7-digit prefix and the number minus its first digit
+  each returned only the onderneming, not its vestiging (2026-12-19).
 - **Location filters** exist only on the organisation tab. Whether the source
   honours them on a people search isn't verified.
 - **Search text:** digits match the AGB-code as a substring, and letters match
@@ -89,7 +92,6 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
 
 ## Open questions
 
-- Multi-value `kwalificaties[]`: OR or AND.
 - Whether `plaats`, `postcode` and `kvknummer` work on a people search.
 - The threshold and duration of the "foutcode 606" block.
 - The markup of empty-state captions other than the zorgverleners one, and of

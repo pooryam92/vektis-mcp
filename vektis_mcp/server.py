@@ -200,7 +200,8 @@ async def agb_search_zorgverleners(
     ),
     zorgsoort: ZorgsoortZorgverlener | None = Field(None, description=ZORGSOORT_ZORGVERLENER_DESC),
     kwalificaties: list[str] | None = Field(
-        None, description="Four-digit kwalificatie codes to filter on, e.g. ['0101']. See agb_lookup_codes."
+        None,
+        description="Four-digit kwalificatie codes to filter on, e.g. ['0101']; several match any of them. See agb_lookup_codes.",
     ),
     include_ended: bool = Field(
         False,
@@ -233,7 +234,8 @@ async def agb_search_organisaties(
     ),
     zorgsoort: ZorgsoortOrganisatie | None = Field(None, description=ZORGSOORT_ORGANISATIE_DESC),
     kwalificaties: list[str] | None = Field(
-        None, description="Four-digit kwalificatie codes to filter on, e.g. ['0100']. See agb_lookup_codes."
+        None,
+        description="Four-digit kwalificatie codes to filter on, e.g. ['0100']; several match any of them. See agb_lookup_codes.",
     ),
     plaats: str | None = Field(
         None,
@@ -245,7 +247,9 @@ async def agb_search_organisaties(
         pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$",
     ),
     kvknummer: str | None = Field(
-        None, description="KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'.", pattern=r"^[0-9]{1,12}$"
+        None,
+        description="KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'. Substring match.",
+        pattern=r"^[0-9]{1,12}$",
     ),
     include_ended: bool = Field(
         False,

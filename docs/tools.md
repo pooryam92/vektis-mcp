@@ -31,7 +31,7 @@ prefix.
 
 | Prefix | Meaning |
 | --- | --- |
-| `source_unavailable:` | Network failure, timeout, exhausted retries or the call deadline |
+| `source_unavailable:` | Network failure, timeout, exhausted retries or the deadline |
 | `source_blocked:` | The source answered 403, a challenge page, or Vektis's "foutcode 606" page (HTTP 200 to a blocked IP). Never retried; wait before calling again. |
 | `parse_error:` | The page was fetched but not understood, or its identity did not match. In `agb_get_record` it names the failing section; retry without that section to read the rest. |
 
@@ -48,7 +48,7 @@ Searches individual care providers. `query` is required: digits match the
 AGB-code as a substring, letters match the name. `zorgsoort` is a two-digit code
 from the zorgverlener table (the enum on the tool lists every code with its
 label). `kwalificaties` is a list of four-digit codes, validated against the
-side and, when given, the zorgsoort.
+side and, when given, the zorgsoort; several match any of them.
 
 ## `agb_search_organisaties`
 
@@ -61,7 +61,8 @@ Searches ondernemingen and vestigingen. At least one of `query`, `plaats`,
 `include_ended` and `limit` do not count. `plaats` matches as a case-insensitive
 substring on the source, so "Assen" also matches Sassenheim and Wassenaar.
 `postcode` is a prefix match, four digits optionally followed by two letters, normalized to
-upper case without a space. `kvknummer` is up to twelve digits.
+upper case without a space. `kvknummer` is up to twelve digits, matched as a
+substring.
 
 Results carry no KvK-nummer, telefoon or e-mail. Read those with
 `agb_get_record`: the KvK-nummer is the `nummer` of the erkenning "Inschrijving

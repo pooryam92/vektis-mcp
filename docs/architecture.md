@@ -108,7 +108,7 @@ Input mapping, verified live:
 | `query` | `agbcode` (digits match the code as a substring, letters match the name) |
 | `zorgsoort` | `zorgsoort`, one value |
 | `kwalificaties` | repeated `kwalificaties[]` keys |
-| `plaats`, `postcode`, `kvknummer` | organisation side only; `plaats` is a substring match, `postcode` a prefix |
+| `plaats`, `postcode`, `kvknummer` | organisation side only; `plaats` and `kvknummer` are substring matches, `postcode` a prefix |
 | `include_ended`, `limit` | applied locally after parsing; never sent upstream |
 
 Validation happens before any I/O: unknown codes, location filters on the
@@ -167,8 +167,9 @@ bundled JSON, extracted from the search form's inline qualification table.
   client.
 - **Retries**: transport errors, `429` and `500/502/503/504` retry with
   exponential backoff plus jitter, honouring a delta-seconds `Retry-After`, up to
-  `VEKTIS_MAX_RETRIES`. Everything fits inside `VEKTIS_TOOL_DEADLINE_SECONDS`,
-  which includes time spent waiting for the pacer.
+  `VEKTIS_MAX_RETRIES`. Each search or record probe, pacer waits included, fits
+  inside its own `VEKTIS_TOOL_DEADLINE_SECONDS`; `agb_get_record` without
+  `record_type` runs up to four probes.
 - **Blocks**: any other `403`, a challenge page, or Vektis's `200` "foutcode 606"
   page is `SourceBlocked` and is never retried.
 - **Translation**: the server runs with `mask_error_details=True`. Expected
@@ -215,9 +216,6 @@ against vektis.nl are run by hand and stay outside CI.
 
 ## Open points
 
-- Whether several `kwalificaties[]` values are OR-ed or AND-ed upstream is not
-  verified; only single values were sent live.
-- `kvknummer` has not been exercised live.
 - A `BIG-nummer` label on an erkenning card is assumed by analogy with the
   observed `KvK-nummer`; the parser keys on "the label that is not Start or
   Einde".

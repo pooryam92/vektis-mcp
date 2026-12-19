@@ -38,13 +38,13 @@ MCP client ──stdio or HTTP──> vektis-mcp ──paced HTTPS──> vektis
 ```
 
 There is no official API, so the server reads the same public pages a browser
-would. Each tool call opens a fresh, short-lived HTTP session (form, CSRF token,
-search or detail page), then closes it. All requests from one server process go
-through a single pacer, one request per second by default, and transient
-failures are retried with backoff within a fixed per-call deadline. Parsers turn
-the HTML into typed results and fail loudly on pages they do not recognize. When
-Vektis blocks an IP (its "foutcode 606" page), the server reports
-`source_blocked` and does not retry. Details are in
+would. Each search or record probe opens a fresh, short-lived HTTP session
+(form, CSRF token, search or detail page), then closes it. All requests from one
+server process go through a single pacer, one request per second by default,
+and transient failures are retried with backoff within a fixed deadline per
+search or probe. Parsers turn the HTML into typed results and fail loudly on
+pages they do not recognize. When Vektis blocks an IP (its "foutcode 606" page),
+the server reports `source_blocked` and does not retry. Details are in
 [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
@@ -101,12 +101,12 @@ claude mcp add --transport http vektis http://127.0.0.1:8000/mcp
 ```
 
 The default bind is `127.0.0.1:8000`. On a loopback bind, requests with a
-foreign `Host` or `Origin` header are refused; a bind to another address such as
-`0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy that forwards
-its public hostname, allow it with
-`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Before exposing the server, put HTTPS,
-authentication and request limits in front of it. All HTTP sessions share one
-process and one pacer.
+foreign `Host` or `Origin` header are refused with 421; a bind to another
+address such as `0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy
+that forwards its public hostname, allow it with
+`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Before exposing the server,
+put HTTPS, authentication and request limits in front of it. All HTTP sessions
+share one process and one pacer.
 
 ### Example prompts
 
@@ -116,6 +116,10 @@ process and one pacer.
 - "Geef de contactgegevens en erkenningen van onderneming 01010001."
 - "Find dental practices with postcode 9403 and list their KvK-nummer."
 - "Which kwalificatie codes exist for zorgsoort 01?"
+
+`plaats` is a substring match, so "Assen" also finds Sassenheim and Wassenaar.
+To narrow it, filter on `postcode` (e.g. `9403`, part of Assen) or check
+`plaats` in the results.
 
 A typical flow is a search, then `agb_get_record` with the `record_type` from the
 result.
@@ -128,7 +132,7 @@ All optional, set as environment variables (the `env` block of a client config).
 | --- | --- | --- |
 | `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, per process |
 | `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
-| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Total budget per tool call, including pacing and retries; at least the timeout |
+| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout |
 | `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
 | `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis |
 
@@ -149,7 +153,7 @@ and never contain tool arguments.
 | Onderneming | The legal entity: a practice, hospital or company. |
 | Vestiging | A location of an onderneming. Its code appears only in the page URL, never on the page itself. |
 | Zorgsoort | Two-digit care category, e.g. `01` huisartsen. |
-| Kwalificatie | Four-digit qualification under a zorgsoort, e.g. `0101` huisarts. |
+| Kwalificatie | Four-digit qualification under a zorgsoort, e.g. `0101` huisarts. The tables differ per side: under `01`, zorgverleners have `0101` huisarts, organisaties only `0100` Huisartsenpraktijk. Check with `agb_lookup_codes`. |
 | Erkenning | A recognition such as a BIG or KvK registration or a WTZA notification. |
 
 ## Limitations
@@ -159,12 +163,16 @@ and never contain tool arguments.
 - The register renders at most 500 rows per search. `source_truncated` in the
   response tells you the cap was hit; narrow the search by zorgsoort, plaats or
   postcode. There is no pagination.
-- `plaats` is a substring match ("Assen" also finds Sassenheim and Wassenaar);
-  `postcode` is precise.
+- `plaats` is a substring match ("Assen" also finds Sassenheim and Wassenaar),
+  and so is `kvknummer`; `postcode` is a prefix match. Results can include rows
+  whose shown address falls outside the location filter, so check the address.
 - Ended registrations are left out of search results unless `include_ended` is
   true; `ended_hidden` counts the ones dropped.
-- One tool call is one to four live requests. A site redesign can break parsing;
-  such failures surface as `parse_error` tool errors, never as empty results.
+- A search is three live requests (form, POST, redirect) and a record lookup
+  one; `agb_get_record` without `record_type` probes up to four URLs. Retries
+  and at most one session restart can add more; `agb_lookup_codes` and the codes
+  resource make none. A site redesign can break parsing; such failures surface
+  as `parse_error` tool errors, never as empty results.
 - Vektis blocks an IP that sends too many requests, reported as a
   `source_blocked` error. Pacing is per server process, and each stdio client
   starts its own process, so heavy use across several clients can still trigger

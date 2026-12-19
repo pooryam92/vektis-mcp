@@ -34,7 +34,7 @@
                 }
               ],
               "default": null,
-              "description": "Four-digit kwalificatie codes to filter on, e.g. ['0101']. See agb_lookup_codes."
+              "description": "Four-digit kwalificatie codes to filter on, e.g. ['0101']; several match any of them. See agb_lookup_codes."
             },
             "limit": {
               "default": 25,
@@ -269,7 +269,7 @@
                 }
               ],
               "default": null,
-              "description": "KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'."
+              "description": "KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'. Substring match."
             },
             "kwalificaties": {
               "anyOf": [
@@ -284,7 +284,7 @@
                 }
               ],
               "default": null,
-              "description": "Four-digit kwalificatie codes to filter on, e.g. ['0100']. See agb_lookup_codes."
+              "description": "Four-digit kwalificatie codes to filter on, e.g. ['0100']; several match any of them. See agb_lookup_codes."
             },
             "limit": {
               "default": 25,
