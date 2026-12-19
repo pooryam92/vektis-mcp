@@ -226,6 +226,15 @@ async def test_other_argument_errors_drop_the_pydantic_url() -> None:
     assert "pydantic.dev" not in message
 
 
+async def test_unknown_arguments_are_rejected_plainly() -> None:
+    """A misspelled argument is an error, not silently dropped."""
+    async with connected() as client:  # no request may be made for bad input
+        result = await call(client, "agb_get_record", {"agbcode": ZV_CODE, "record_typ": "zorgverlener"})
+
+    assert result.is_error is True
+    assert text_of(result) == "Invalid arguments for agb_get_record: record_typ: Unexpected keyword argument"
+
+
 # --- search ------------------------------------------------------------------
 
 
@@ -502,6 +511,18 @@ async def test_unexpected_exceptions_are_masked(monkeypatch: pytest.MonkeyPatch)
     assert result.is_error is True
     assert "7f3a" not in text_of(result)
     assert "agb_lookup_codes" in text_of(result)
+
+
+async def test_unexpected_resource_exceptions_are_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*args: object) -> None:
+        raise RuntimeError("internal detail 7f3a")
+
+    monkeypatch.setattr(server.codes, "side_codes", broken)
+    async with connected() as client:
+        with pytest.raises(Exception) as caught:
+            await client.read_resource("vektis://codes/zorgverlener")
+
+    assert "7f3a" not in str(caught.value)
 
 
 async def test_expected_errors_survive_masking() -> None:

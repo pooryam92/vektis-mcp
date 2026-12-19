@@ -14,8 +14,11 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +27,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 UPDATE = os.environ.get("VEKTIS_UPDATE_SNAPSHOTS") == "1"
+#: Wait per JSON-RPC reply, so a stalled server fails the run instead of hanging it.
 TIMEOUT_SECONDS = 60
 
 #: Every tool call recorded, by snapshot key.
@@ -91,9 +95,19 @@ RESOURCES = {
 class RawSession:
     """Line-delimited JSON-RPC over a subprocess's stdin and stdout."""
 
-    def __init__(self, process: subprocess.Popen[str]) -> None:
+    def __init__(self, process: subprocess.Popen[str], timeout: float = TIMEOUT_SECONDS) -> None:
         self._process = process
+        self._timeout = timeout
         self._next_id = 0
+        # readline() cannot time out, so a thread feeds a queue.
+        self._lines: queue.Queue[str] = queue.Queue()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+
+    def _read(self) -> None:
+        for line in self._process.stdout:  # type: ignore[union-attr]
+            self._lines.put(line)
+        self._lines.put("")  # EOF
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         self._send({"jsonrpc": "2.0", "method": method, **({"params": params} if params else {})})
@@ -102,8 +116,16 @@ class RawSession:
         self._next_id += 1
         request_id = self._next_id
         self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
+        deadline = time.monotonic() + self._timeout
         while True:
-            line = self._process.stdout.readline()  # type: ignore[union-attr]
+            # Checked per line: get() keeps returning queued lines past the deadline.
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise self._timed_out(method, request_id)
+            try:
+                line = self._lines.get(timeout=remaining)
+            except queue.Empty:
+                raise self._timed_out(method, request_id) from None
             if not line:
                 raise RuntimeError(f"server closed stdout while waiting for {method}")
             message = json.loads(line)  # anything on stdout that is not JSON-RPC fails here
@@ -112,6 +134,10 @@ class RawSession:
                 message.pop("id")
                 return message
 
+    def _timed_out(self, method: str, request_id: int) -> TimeoutError:
+        self._process.kill()
+        return TimeoutError(f"no reply to {method} (id {request_id}) within {self._timeout:g}s; server killed")
+
     def _send(self, message: dict[str, Any]) -> None:
         self._process.stdin.write(json.dumps(message) + "\n")  # type: ignore[union-attr]
         self._process.stdin.flush()  # type: ignore[union-attr]
@@ -119,7 +145,9 @@ class RawSession:
 
 def capture() -> dict[str, Any]:
     """Run one mock server and record every discovery list, tool call and resource read."""
-    env = {**os.environ, "VEKTIS_MAX_RETRIES": "0", "VEKTIS_REQUEST_INTERVAL_SECONDS": "0"}
+    # A developer's VEKTIS_* or FASTMCP_* settings must not change the snapshots.
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("VEKTIS_", "FASTMCP_"))}
+    env.update(VEKTIS_MAX_RETRIES="0", VEKTIS_REQUEST_INTERVAL_SECONDS="0")
     process = subprocess.Popen(
         [sys.executable, "-m", "tests.mock_vektis", "--log-level", "WARNING"],
         cwd=PROJECT_ROOT,
@@ -129,8 +157,8 @@ def capture() -> dict[str, Any]:
         stderr=subprocess.DEVNULL,
         text=True,
     )
+    session = RawSession(process)
     try:
-        session = RawSession(process)
         init = session.request(
             "initialize",
             {
@@ -155,11 +183,68 @@ def capture() -> dict[str, Any]:
             snapshot[f"read/{key}"] = session.request("resources/read", {"uri": uri})
         return snapshot
     finally:
-        process.stdin.close()  # type: ignore[union-attr]
+        try:
+            process.stdin.close()  # type: ignore[union-attr]
+        except BrokenPipeError:  # the server is already gone
+            pass
         try:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             process.kill()
+            process.wait()
+        session.reader.join(timeout=5)
+        process.stdout.close()  # type: ignore[union-attr]
+
+
+def test_a_silent_server_times_out_instead_of_hanging() -> None:
+    """A child that never answers is killed at the deadline."""
+    with subprocess.Popen(
+        [sys.executable, "-c", "import sys, time; sys.stdin.readline(); time.sleep(60)"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+        session = RawSession(process, timeout=0.2)
+        try:
+            with pytest.raises(TimeoutError, match=r"no reply to tools/list \(id 1\) within 0\.2s"):
+                session.request("tools/list")
+            assert process.wait(timeout=5) != 0
+        finally:
+            process.kill()
+            session.reader.join(timeout=5)
+
+
+FLOOD = """
+import sys
+sys.stdin.readline()
+lines = '{"jsonrpc": "2.0", "method": "notifications/message"}\\n' * 100
+while True:
+    sys.stdout.write(lines)
+    sys.stdout.flush()
+"""
+
+
+def test_a_flood_of_notifications_still_times_out() -> None:
+    """Notifications without a reply do not extend the deadline."""
+    with subprocess.Popen(
+        [sys.executable, "-c", FLOOD],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+        # Kills the flood if the deadline is ignored, so a regression fails, not hangs.
+        watchdog = threading.Timer(5, process.kill)
+        watchdog.start()
+        session = RawSession(process, timeout=0.2)
+        try:
+            started = time.monotonic()
+            with pytest.raises(TimeoutError, match=r"no reply to tools/list \(id 1\) within 0\.2s"):
+                session.request("tools/list")
+            assert time.monotonic() - started < 2
+        finally:
+            watchdog.cancel()
+            process.kill()
+            session.reader.join(timeout=5)
 
 
 def _parse_text_json(response: dict[str, Any]) -> dict[str, Any]:

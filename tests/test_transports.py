@@ -32,8 +32,8 @@ MOCK = [sys.executable, "-m", "tests.mock_vektis"]
 
 
 def clean_env(**overrides: str) -> dict[str, str]:
-    """The caller's environment without any VEKTIS_* setting, plus `overrides`."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith("VEKTIS_")}
+    """The caller's environment without any VEKTIS_* or FASTMCP_* setting, plus `overrides`."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith(("VEKTIS_", "FASTMCP_"))}
     return {**env, **overrides}
 
 

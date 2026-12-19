@@ -10,15 +10,22 @@ import pytest
 
 from vektis_mcp.cli import build_parser, main
 
+#: The root logger and those `_quiet_third_party_logs` touches.
+TOUCHED_LOGGERS = ("", "httpx", "httpcore", "fastmcp", "mcp")
+
 
 @pytest.fixture
 def isolated_logging() -> Iterator[None]:
-    """Restore root logging after a test that lets main() reconfigure it."""
-    root = logging.getLogger()
-    level, handlers = root.level, root.handlers[:]
+    """Restore the loggers main() reconfigures."""
+    saved = [
+        (log, log.level, log.handlers[:], log.propagate)
+        for log in (logging.getLogger(name) for name in TOUCHED_LOGGERS)
+    ]
     yield
-    root.handlers[:] = handlers
-    root.setLevel(level)
+    for log, level, handlers, propagate in saved:
+        log.handlers[:] = handlers
+        log.setLevel(level)
+        log.propagate = propagate
 
 
 def test_defaults() -> None:
