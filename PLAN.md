@@ -1,58 +1,55 @@
 # Plan
 
-## 1. Prepare
+## 1. Prep
 
-- [x] Commit the current uncommitted work
+- [x] Commit the current work on a branch
+- [ ] Add ruff config to `pyproject.toml`
+- [ ] Rename `tests/test_agb_tools.py` to `tests/test_server.py`
 
-## 2. Move to FastMCP 4
+## 2. Migrate
 
-- [ ] Switch from the SDK's built-in FastMCP to standalone FastMCP 4
-- [ ] Support the latest MCP protocol (2026-07-28)
-- [ ] Remove the workarounds FastMCP 4 makes unnecessary
+- [ ] Move to standalone FastMCP 4
+- [ ] Remove the workarounds it makes unnecessary
 - [ ] Keep the public tool contract unchanged
 - [ ] Port the tests
+- [ ] Check: validation error wording
+- [ ] Check: logs never contain tool arguments
+- [ ] Check: HTTP still works when bound to `0.0.0.0`
 
-## 3. Use the newer features
+## 3. Small additions
 
-- [ ] Cache hints
-- [ ] Autocomplete for code resources
-- [ ] Titles and icons
-- [ ] Progress updates and client messages
-- [ ] Response caching and error handling middleware
+- [ ] Tool titles
+- [ ] `mask_error_details`
+- [ ] Title and JSON MIME type on the codes resource
 
 ## 4. Docs
 
-- [ ] Rewrite the README to a standard layout
-- [ ] Add a high-level overview
-- [ ] Add a deployment guide
+- [ ] Compact README with a "How it works" section
 - [ ] Rename `docs/design.md` to `docs/architecture.md`
-- [ ] Move source notes to `docs/sources/agb.md`, ready for more Vektis sources
-- [ ] Update the tool reference
-- [ ] Fix every link to renamed docs (README, ROADMAP, code comments, fixtures README)
-- [ ] Add CONTRIBUTING and CHANGELOG
-- [ ] Compact all docs: cut repetition, keep them short
+- [ ] Update `docs/tools.md`
+- [ ] Fix links to renamed docs
 
-## 5. Project hygiene
+## 5. Cleanup
 
-- [ ] Rename `tests/test_agb_tools.py` to `tests/test_server.py`
-- [ ] Add ruff and type-checking config to `pyproject.toml`
-- [ ] Add a `py.typed` marker
 - [ ] Remove unnecessary code comments
-- [x] Commit `.python-version`
 
 ## 6. Finish
 
-- [ ] Run the full test suite and a real client session
+- [ ] Full test suite
+- [ ] One real client session over stdio and one over HTTP
 - [ ] Delete this file
 
 ## Later
 
 - Interactive views in the chat
-- Prompts (check a provider, find providers in an area, who works where)
-- Release: CI, PyPI, MCP Registry
+- Prompts
+- Release: CI, PyPI, MCP Registry, CHANGELOG
 
 ## Dropped
 
 - Asking the user to pick between ambiguous records
 - Background tasks
-- Record resource (`vektis://agb/{record_type}/{agbcode}`)
+- Record resource
+- Response caching, progress updates, cache hints, autocomplete, icons
+- Separate overview, deployment guide, CONTRIBUTING, `docs/sources/`
+- `py.typed`, type-checking config
