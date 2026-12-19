@@ -1,12 +1,8 @@
 """Validation, orchestration and response assembly for the AGB tools.
 
-This is the only layer that knows both the public contract (docs/tools.md) and the
-source's quirks. It holds no I/O of its own: the client fetches, the parsers
-read HTML, and everything here is either a pure decision or an ``await`` on the
-client.
-
-Three rules from the design are implemented literally, because getting them
-wrong would make the server lie about the register:
+The only layer that knows both the public contract (docs/tools.md) and the
+source's quirks; it does no I/O of its own. Three rules keep the server from
+lying about the register:
 
 * ``has_more`` reports only *known* additional matching rows (rows we parsed and
   dropped at the limit), while ``source_truncated`` separately reports that the
@@ -29,6 +25,8 @@ from collections.abc import Sequence
 from .. import codes
 from ..models import (
     AppliedFilters,
+    OrganisatieFilters,
+    OrganisatieSearchResponse,
     Record,
     RecordResponse,
     RecordSection,
@@ -171,21 +169,24 @@ class AgbService:
         matching = [row for row in deduped if criteria.include_ended or not row.einddatum]
         results = matching[:limit]
 
-        response = SearchResponse(
+        response_type = OrganisatieSearchResponse if criteria.side == "organisatie" else SearchResponse
+        response = response_type(
             results=results,
             returned_count=len(results),
             source_total=parsed.source_total,
+            ended_hidden=len(deduped) - len(matching),
             applied_filters=_applied_filters(criteria),
             has_more=len(matching) > limit,
             source_truncated=_source_truncated(parsed),
         )
         logger.info(
-            "op=search side=%s rows=%d deduped=%d matching=%d returned=%d "
+            "op=search side=%s rows=%d deduped=%d matching=%d ended_hidden=%d returned=%d "
             "source_total=%s truncated=%s",
             criteria.side,
             parsed.raw_row_count,
             len(deduped),
             len(matching),
+            response.ended_hidden,
             response.returned_count,
             parsed.source_total,
             response.source_truncated,
@@ -245,12 +246,8 @@ class AgbService:
         for probe_type in RECORD_TYPES if record_type is None else (record_type,):
             match = await self._probe(probe_type, record_url(probe_type, code), code)
             if match is None and probe_type == "vestiging":
-                # Both vestiging URL forms answer 200 without redirecting
-                # (docs/agb-source-notes.md §3), so the plain-digit form is
-                # enough whenever it resolves. The encoded form is only tried
-                # after a *recognized* absence, in case this deployment stops
-                # serving plain digits for some code ranges; a match on either
-                # form is the same record, and the dedupe below keeps it one.
+                # The encoded slug is a fallback in case plain digits stop
+                # resolving; a match on either form dedupes to one record.
                 match = await self._probe(
                     "vestiging",
                     record_url("vestiging", encode_vestiging_slug(code)),
@@ -269,8 +266,6 @@ class AgbService:
             return RecordResponse(outcome="not_found")
         if len(unique) == 1:
             identity, page = unique[0]
-            # The page is already in hand: sections are parsed from it, never
-            # re-fetched.
             record: Record = parse_record(page, identity, wanted)
             return RecordResponse(outcome="found", record=record)
         return RecordResponse(
@@ -355,13 +350,18 @@ def _source_truncated(parsed: ParsedSearchPage) -> bool:
 
 
 def _applied_filters(criteria: SearchCriteria) -> AppliedFilters:
-    """The normalized inputs that were actually sent, echoed back to the caller."""
-    return AppliedFilters(
-        query=criteria.query,
-        zorgsoort=criteria.zorgsoort,
-        kwalificaties=list(criteria.kwalificaties) or None,
-        plaats=criteria.plaats,
-        postcode=criteria.postcode,
-        kvknummer=criteria.kvknummer,
-        include_ended=criteria.include_ended,
-    )
+    """The normalized inputs that were sent; location fields on the organisation side only."""
+    common = {
+        "query": criteria.query,
+        "zorgsoort": criteria.zorgsoort,
+        "kwalificaties": list(criteria.kwalificaties) or None,
+        "include_ended": criteria.include_ended,
+    }
+    if criteria.side == "organisatie":
+        return OrganisatieFilters(
+            **common,
+            plaats=criteria.plaats,
+            postcode=criteria.postcode,
+            kvknummer=criteria.kvknummer,
+        )
+    return AppliedFilters(**common)

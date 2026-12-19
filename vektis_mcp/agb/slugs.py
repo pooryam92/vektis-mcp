@@ -3,7 +3,7 @@
 Search rows blank out the AGB-code column for vestigingen (`-`) and address the
 detail page by the slug instead, so the code only exists inside the URL. Detail
 pages never display a vestiging's own code either. Both URL forms exist live and
-neither redirects to the other (docs/agb-source-notes.md, section 3):
+neither redirects to the other (docs/agb-source-notes.md, "Record pages"):
 
     https://www.vektis.nl/agb-register/vestiging-71999001
     https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d

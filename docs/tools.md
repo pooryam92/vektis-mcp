@@ -8,14 +8,19 @@ zeros survive.
 ## Errors
 
 Every failure is an MCP tool error, never an empty result or a `not_found`
-record. Input errors carry a plain message. Source-side failures are prefixed so
+record. Input errors carry a plain message, schema failures included (`postcode
+needs four digits, optionally followed by two letters, e.g. '9403' or '9403AA'
+(got '94')`). Source-side failures are prefixed so
 a client can tell them apart without parsing prose:
 
 | Prefix | Meaning |
 | --- | --- |
 | `source_unavailable:` | Network failure, timeout, exhausted retries or the call deadline |
-| `source_blocked:` | The source answered 403 or a challenge page |
-| `parse_error:` | The page was fetched but not understood, or its identity did not match |
+| `source_blocked:` | The source answered 403, a challenge page, or Vektis's "foutcode 606" page (HTTP 200 to a blocked IP). Never retried; wait before calling again. |
+| `parse_error:` | The page was fetched but not understood, or its identity did not match. In `agb_get_record` it names the failing section; retry without that section to read the rest. |
+
+All tools are annotated `readOnlyHint` and `idempotentHint`; `openWorldHint` is
+false only for `agb_lookup_codes`.
 
 ## `agb_search_zorgverleners`
 
@@ -38,9 +43,13 @@ agb_search_organisaties(query?, plaats?, postcode?, kvknummer?, zorgsoort?, kwal
 Searches ondernemingen and vestigingen. At least one of `query`, `plaats`,
 `postcode`, `kvknummer`, `zorgsoort` or `kwalificaties` must be non-empty;
 `include_ended` and `limit` do not count. `plaats` matches as a case-insensitive
-substring on the source, so "Assen" also matches Wassenaar. `postcode` is a
+substring on the source, so "Assen" also matches Sassenheim and Wassenaar. `postcode` is a
 prefix match, four digits optionally followed by two letters, normalized to
 upper case without a space. `kvknummer` is up to twelve digits.
+
+Results carry no KvK-nummer, telefoon or e-mail. Read those with
+`agb_get_record`: the KvK-nummer is the `nummer` of the erkenning "Inschrijving
+handelsregister"; telefoon and e-mail are in `contact`.
 
 ## Search response
 
@@ -50,8 +59,9 @@ Both search tools return the same shape:
 | --- | --- |
 | `results` | Candidates, not confirmed identities. Each has `record_type`, `naam`, `agbcode`, `adres`, `postcode`, `plaats`, `einddatum` and `source_url`. Names of individuals are initials only. |
 | `returned_count` | Rows returned after local filtering and the limit |
-| `source_total` | The source's own match count before local filtering, or null when the page had none |
-| `applied_filters` | The normalized inputs that were actually sent |
+| `source_total` | The source's own match count before local filtering. `0` for its "geen resultaten" page, null when the page had no count. |
+| `ended_hidden` | Rows dropped because they have an `einddatum` and `include_ended` is false. `results: []` with `ended_hidden: 1` means the only match has ended. |
+| `applied_filters` | The normalized inputs that were actually sent. Only organisation search has `plaats`, `postcode` and `kvknummer`. |
 | `has_more` | More matching rows were seen and dropped at `limit` |
 | `source_truncated` | The source's 500-row render cap hid matches that were never seen. Narrow the search. |
 
@@ -77,7 +87,21 @@ match.
 
 `sections` selects detail sections: `basisregistratie`, `contact`,
 `kwalificaties`, `erkenningen`, `relaties`. Omitted means basisregistratie and
-kwalificaties; an empty list means identity and status only.
+kwalificaties; an empty list means identity and status only. All sections come
+from one page, so asking for more costs no extra requests.
+
+| Section | Holds |
+| --- | --- |
+| `basisregistratie` | `naam`, `handelsnamen`; for people also `geboortenaam`, `geslacht`, `academische_titel` |
+| `contact` | `adressen`, `telefoon`, `email`. Organisations only; listed in `unavailable_sections` for a zorgverlener. |
+| `kwalificaties` | `code`, `naam`, `start`, `einde` |
+| `erkenningen` | `naam`, `nummer`, `start`, `einde`: BIG-registratie, Inschrijving handelsregister (the KvK-nummer), WTZA meldplicht |
+| `relaties` | linked `zorgverleners`, `vestigingen`, `ondernemingen`, `arbeidsrelaties`, and for a vestiging its parent `onderneming` |
+
+Each relation has `naam`, `agbcode`, `rol`, `adres` (only on an onderneming's
+vestigingen, as `straat, postcode plaats`), `start`, `einde` and `beeindigd`
+(true when `einde` is on or before the date of retrieval). Ended relations are
+listed too. A relation with no entries is an empty list.
 
 A found record always carries `record_type`, `agbcode`, `naam`, `status`
 (`start`, `einde`, `beeindigd`), `source_url`, a timezone-aware `retrieved_at`,

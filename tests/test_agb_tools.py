@@ -31,7 +31,7 @@ from mcp.shared.memory import create_connected_server_and_client_session
 from vektis_mcp import server
 from vektis_mcp.agb.constants import FORM_URL, RESULTS_URL
 from vektis_mcp.agb.parsers import encode_vestiging_slug
-from vektis_mcp.models import RecordResponse, SearchResponse
+from vektis_mcp.models import OrganisatieSearchResponse, RecordResponse, SearchResponse
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = Path(__file__).parent / "fixtures" / "agb"
@@ -145,6 +145,77 @@ async def test_list_tools_keeps_the_published_schemas() -> None:
     }
 
 
+async def test_tools_carry_read_only_annotations() -> None:
+    async with connected() as session:
+        listed = await session.list_tools()
+
+    hints = {
+        tool.name: (
+            tool.annotations.readOnlyHint,
+            tool.annotations.idempotentHint,
+            tool.annotations.openWorldHint,
+        )
+        for tool in listed.tools
+        if tool.annotations is not None
+    }
+    assert hints == {
+        "agb_search_zorgverleners": (True, True, True),
+        "agb_search_organisaties": (True, True, True),
+        "agb_get_record": (True, True, True),
+        "agb_lookup_codes": (True, True, False),
+    }
+
+
+async def test_server_info_reports_the_package_version() -> None:
+    from importlib.metadata import version
+
+    options = server.mcp._mcp_server.create_initialization_options()
+
+    assert options.server_name == "vektis"
+    assert options.server_version == version("vektis-mcp")
+
+
+async def test_sections_description_says_where_the_kvk_nummer_lives() -> None:
+    async with connected() as session:
+        listed = await session.list_tools()
+
+    tools = {tool.name: tool for tool in listed.tools}
+    sections = tools["agb_get_record"].inputSchema["properties"]["sections"]["description"]
+    for needle in ("telefoon", "e-mail", "KvK-nummer", "Inschrijving handelsregister", "BIG", "WTZA", "zorgverleners"):
+        assert needle in sections, needle
+    assert "erkenningen" in (tools["agb_search_organisaties"].description or "")
+    plaats = tools["agb_search_organisaties"].inputSchema["properties"]["plaats"]["description"]
+    assert "substring" in plaats and "postcode" in plaats
+
+
+@pytest.mark.parametrize("tool, arguments, expected", [
+    ("agb_search_organisaties", {"postcode": "94"}, "postcode needs four digits"),
+    ("agb_search_organisaties", {"kvknummer": "KvK123"}, "kvknummer must be 1 to 12 digits"),
+    ("agb_get_record", {"agbcode": "1000451"}, "agbcode must be exactly eight digits"),
+    ("agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "1"}, "zorgsoort must be a two-digit code"),
+    ("agb_search_zorgverleners", {"query": " "}, "query must contain an AGB-code or a name"),
+])
+async def test_argument_errors_read_plainly(tool: str, arguments: dict, expected: str) -> None:
+    async with connected() as session:  # no request may be made for bad input
+        result = await session.call_tool(tool, arguments)
+
+    assert result.isError is True
+    message = text_of(result)
+    assert expected in message
+    assert "pydantic.dev" not in message
+    assert "should match pattern" not in message
+
+
+async def test_other_argument_errors_drop_the_pydantic_url() -> None:
+    async with connected() as session:
+        result = await session.call_tool("agb_search_zorgverleners", {"query": "01999", "limit": 0})
+
+    assert result.isError is True
+    message = text_of(result)
+    assert "limit: Input should be greater than or equal to 1" in message
+    assert "pydantic.dev" not in message
+
+
 # --- search ------------------------------------------------------------------
 
 
@@ -160,6 +231,11 @@ async def test_search_zorgverleners_returns_structured_content() -> None:
     assert (response.has_more, response.source_truncated) == (False, False)
     assert response.applied_filters.query == "01999"
     assert response.applied_filters.kwalificaties is None
+    assert response.ended_hidden == 2
+    # People search takes no location filters, so it does not echo them.
+    assert set(result.structuredContent["applied_filters"]) == {
+        "query", "zorgsoort", "kwalificaties", "include_ended",
+    }
 
 
 async def test_search_organisaties_accepts_location_filters() -> None:
@@ -169,7 +245,7 @@ async def test_search_organisaties_accepts_location_filters() -> None:
             "agb_search_organisaties", {"plaats": " Teststad ", "postcode": "1234 ab"}
         )
 
-    response = SearchResponse.model_validate(result.structuredContent)
+    response = OrganisatieSearchResponse.model_validate(result.structuredContent)
     assert [r.record_type for r in response.results] == ["onderneming", "vestiging"]
     assert response.applied_filters.postcode == "1234AB"
     assert response.applied_filters.plaats == "Teststad"
@@ -205,6 +281,27 @@ async def test_source_failure_is_a_tool_error_not_an_empty_result() -> None:
     message = text_of(result)
     assert "source_unavailable" in message
     assert result.structuredContent is None
+
+
+async def test_vektis_block_page_is_source_blocked_not_a_parse_error() -> None:
+    """Vektis serves 'foutcode 606' with HTTP 200 to a blocked IP."""
+    blocked = fixture("blocked_606.html")
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(str(request.url))
+        return httpx.Response(200, html=blocked)
+
+    async with connected(handler) as session:
+        search = await session.call_tool("agb_search_zorgverleners", {"query": "01999"})
+        record = await session.call_tool("agb_get_record", {"agbcode": ZV_CODE})
+
+    for result in (search, record):
+        assert result.isError is True
+        assert "source_blocked: " in text_of(result)
+        assert "parse_error" not in text_of(result)
+    # A block is never retried, and get_record stops probing.
+    assert len(requests) == 2
 
 
 async def test_unparseable_page_is_a_tool_error() -> None:
@@ -284,6 +381,22 @@ async def test_get_record_reports_unavailable_sections() -> None:
     assert response.record is not None
     assert response.record.unavailable_sections == ["contact"]
     assert response.record.relaties is not None
+
+
+async def test_get_record_onderneming_without_zorgverleners() -> None:
+    code = "01999100"
+    pages = {f"{RECORD_BASE}onderneming-{code}": (200, fixture("record_onderneming_empty_relation.html"))}
+    async with connected(records(pages)) as session:
+        result = await session.call_tool(
+            "agb_get_record",
+            {"agbcode": code, "record_type": "onderneming", "sections": ["relaties"]},
+        )
+
+    assert result.isError is False
+    response = RecordResponse.model_validate(result.structuredContent)
+    assert response.record is not None and response.record.relaties is not None
+    assert response.record.relaties.zorgverleners == []
+    assert response.record.relaties.vestigingen[0].adres == "Teststraat 1, 1234AB Teststad"
 
 
 async def test_get_record_probe_failure_is_a_tool_error() -> None:

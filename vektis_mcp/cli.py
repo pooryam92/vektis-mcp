@@ -30,9 +30,26 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+#: Same status argparse uses for bad usage.
+CONFIG_ERROR_EXIT = 2
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Configure stderr logging, then run the server on the chosen transport."""
+    """Validate settings, configure stderr logging, then run the server.
+
+    Settings are checked before either transport starts, so a bad ``VEKTIS_*``
+    value is one line on stderr instead of a traceback or a server that fails
+    every session.
+    """
     args = build_parser().parse_args(argv)
+
+    from .settings import Settings
+
+    try:
+        Settings.from_env()
+    except ValueError as exc:
+        print(f"vektis-mcp: configuration error: {exc}", file=sys.stderr)
+        return CONFIG_ERROR_EXIT
 
     # stdout carries MCP protocol messages on stdio, so every log line goes to stderr.
     logging.basicConfig(

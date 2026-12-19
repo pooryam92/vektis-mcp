@@ -20,8 +20,9 @@ in het Nederlands; de veldnamen in de antwoorden zijn dezelfde als op vektis.nl.
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/) and internet access. The package is
-not on PyPI yet, so `uvx` installs it straight from GitHub.
+You need [uv](https://docs.astral.sh/uv/), [git](https://git-scm.com/) and
+internet access. The package is not on PyPI yet, so `uvx` installs it straight
+from GitHub; the first start takes about 20 seconds while uv builds it.
 
 **Claude Desktop**: add to `claude_desktop_config.json` and restart.
 
@@ -42,13 +43,13 @@ not on PyPI yet, so `uvx` installs it straight from GitHub.
 claude mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp
 ```
 
-**Other clients** use the same `command` and `args` under their own top-level key:
+**Other clients**:
 
-| Client | File | Key |
-| --- | --- | --- |
-| Cursor | `~/.cursor/mcp.json` | `mcpServers` |
-| VS Code | `.vscode/mcp.json` | `servers` (add `"type": "stdio"`) |
-| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` |
+| Client | Setup |
+| --- | --- |
+| ChatGPT | Connects to remote servers only. Run the server over HTTP (see *Over HTTP* below) behind a public HTTPS URL or a Secure MCP Tunnel, then add it under **Plugins → Add custom MCP server**. |
+| Codex CLI | `codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` |
+| Cursor | The same `mcpServers` block as Claude Desktop, in `~/.cursor/mcp.json` |
 
 <details>
 <summary>From a local checkout</summary>
@@ -128,7 +129,7 @@ All optional, set as environment variables (the `env` block of a client config).
 | `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
 | `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis |
 
-Bad values fail at startup. By default the client sends the headers of an
+Bad values stop the server at startup with a one-line error on stderr. By default the client sends the headers of an
 ordinary browser visit, so the traffic does not stand out; set
 `VEKTIS_USER_AGENT` if you want to identify your deployment instead.
 
@@ -139,9 +140,17 @@ ordinary browser visit, so the traffic does not stand out; set
   failures surface as `parse_error` tool errors, never as empty results.
 - The register renders at most 500 rows per search. `source_truncated` in the
   response tells you the cap was hit; narrow the search by zorgsoort, plaats or
-  postcode.
+  postcode. `plaats` is a substring match ("Assen" also finds Sassenheim and
+  Wassenaar); `postcode` is precise.
+- Ended registrations are left out of search results unless `include_ended` is
+  true; `ended_hidden` in the response counts the ones dropped.
 - Requests are paced and retried with backoff to stay polite to Vektis. One tool
   call is one to four live requests.
+- Vektis blocks an IP that sends too many requests: every page then shows
+  "foutcode 606", which this server reports as a `source_blocked` error. Pacing
+  is per server process, and every client session starts its own process, so
+  heavy use across sessions can still trigger a block. Wait before trying again,
+  and raise `VEKTIS_REQUEST_INTERVAL_SECONDS` if you search a lot.
 - The register contains names and contact details of care professionals. Use
   the data within Vektis's terms of use and applicable privacy law.
 - Only the AGB-register is covered today. Other public Vektis sources are listed
@@ -156,8 +165,8 @@ npx @modelcontextprotocol/inspector uv run vektis-mcp
 ```
 
 The test suite runs fully offline against synthetic fixtures. How the server is
-built is described in [docs/design.md](docs/design.md); what the live site
-does, field by field, in [docs/agb-source-notes.md](docs/agb-source-notes.md).
+built is described in [docs/design.md](docs/design.md); how the live site
+behaves in [docs/agb-source-notes.md](docs/agb-source-notes.md).
 
 ## License
 

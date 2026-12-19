@@ -38,22 +38,34 @@ class SearchResult(BaseModel):
 
 
 class AppliedFilters(BaseModel):
+    """The normalized inputs of a zorgverlener search."""
+
     query: str | None = None
     zorgsoort: str | None = None
     kwalificaties: list[str] | None = None
+    include_ended: bool = False
+
+
+class OrganisatieFilters(AppliedFilters):
+    """The normalized inputs of an organisation search, location fields included."""
+
     plaats: str | None = None
     postcode: str | None = None
     kvknummer: str | None = None
-    include_ended: bool = False
 
 
 class SearchResponse(BaseModel):
     results: list[SearchResult]
     returned_count: int = Field(ge=0, description="Number of returned results after local filtering and limit.")
-    source_total: int | None = Field(None, ge=0, description="Source match count before local filtering; null when unavailable.")
+    source_total: int | None = Field(None, ge=0, description="Source match count before local filtering (ended rows included); 0 when the source said there were no results, null when the page carried no count.")
+    ended_hidden: int = Field(0, ge=0, description="Rows the source returned that were dropped because they have an einddatum and include_ended is false. Retry with include_ended=true to see them.")
     applied_filters: AppliedFilters
     has_more: bool = Field(description="More matching rows are known to exist beyond the returned limit.")
     source_truncated: bool = Field(description="Source render cap prevents inspecting all matches; narrow the search.")
+
+
+class OrganisatieSearchResponse(SearchResponse):
+    applied_filters: OrganisatieFilters
 
 
 # --- agb_get_record --------------------------------------------------------
@@ -105,7 +117,8 @@ class Relatie(Period):
     naam: str
     agbcode: str = ""
     rol: str = Field("", description="Rol / zorgaanbod / type column, whichever the table has")
-    adres: str = ""
+    adres: str = Field("", description="Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere")
+    beeindigd: bool = Field(False, description="True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.")
 
 
 class Relaties(BaseModel):

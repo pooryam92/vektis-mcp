@@ -304,7 +304,26 @@ async def test_search_zorgverleners_drops_ended_records() -> None:
     assert response.source_total == 4
     assert response.has_more is False
     assert response.source_truncated is False
+    assert response.ended_hidden == 2
     assert source.urls == [FORM_URL, RESULTS_URL, RESULTS_URL]
+
+
+async def test_search_reports_ended_rows_it_hid() -> None:
+    """A code search that only matches an ended record must not look like
+    'no such code': results is empty, but ended_hidden says why."""
+    ended_only = re.sub(
+        r"<tr>(?:(?!</tr>).)*?zorgverlener-0199900[12].*?</tr>", "", RESULTS_ZORGVERLENER, flags=re.S
+    ).replace("4 Zoekresultaten", "2 Zoekresultaten")
+    service, _, _ = build(searching(ended_only))
+
+    hidden = await service.search(build_search_criteria("zorgverlener", query="019990"), limit=25)
+    shown = await service.search(
+        build_search_criteria("zorgverlener", query="019990", include_ended=True), limit=25
+    )
+
+    assert (hidden.results, hidden.source_total, hidden.ended_hidden) == ([], 2, 2)
+    assert [r.agbcode for r in shown.results] == ["01999009", "01999010"]
+    assert shown.ended_hidden == 0
 
 
 async def test_search_include_ended_keeps_every_row() -> None:
@@ -377,6 +396,21 @@ async def test_search_applied_filters_echo_the_normalized_inputs() -> None:
     }
 
 
+async def test_search_zorgverlener_applied_filters_omit_location_fields() -> None:
+    service, _, _ = build(searching(RESULTS_ZORGVERLENER))
+
+    response = await service.search(
+        build_search_criteria("zorgverlener", query=" 01999 ", zorgsoort="01"), limit=25
+    )
+
+    assert response.applied_filters.model_dump() == {
+        "query": "01999",
+        "zorgsoort": "01",
+        "kwalificaties": None,
+        "include_ended": False,
+    }
+
+
 async def test_search_applied_filters_report_no_kwalificaties_as_null() -> None:
     service, _, _ = build(searching(RESULTS_ORGANISATIE))
 
@@ -422,7 +456,7 @@ async def test_search_empty_page_is_an_empty_result_set() -> None:
 
     assert response.results == []
     assert response.returned_count == 0
-    assert response.source_total is None
+    assert response.source_total == 0
     assert response.has_more is False
     assert response.source_truncated is False
 

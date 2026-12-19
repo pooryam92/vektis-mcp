@@ -130,3 +130,39 @@ def test_httpx_request_lines_are_kept_out_of_info_logs(
     assert main(["--log-level", "INFO"]) == 0
 
     assert logging.getLogger("httpx").getEffectiveLevel() == logging.WARNING
+
+
+@pytest.mark.parametrize("transport", ["stdio", "streamable-http"])
+def test_bad_settings_fail_before_any_transport_starts(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_logging: None,
+    transport: str,
+) -> None:
+    """One line on stderr and a non-zero exit, on both transports: the HTTP
+    server must not come up and answer `initialize` with bad settings."""
+    from vektis_mcp import server
+
+    calls: list[str] = []
+    monkeypatch.setattr(server.mcp, "run", lambda transport: calls.append(transport))
+    monkeypatch.setenv("VEKTIS_MAX_RETRIES", "abc")
+
+    assert main(["--transport", transport]) == 2
+
+    assert calls == []
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "vektis-mcp: configuration error: VEKTIS_MAX_RETRIES must be an integer, got 'abc'\n"
+
+
+def test_cross_field_settings_errors_are_reported_too(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], isolated_logging: None
+) -> None:
+    from vektis_mcp import server
+
+    monkeypatch.setattr(server.mcp, "run", lambda transport: None)
+    monkeypatch.setenv("VEKTIS_HTTP_TIMEOUT_SECONDS", "30")
+    monkeypatch.setenv("VEKTIS_TOOL_DEADLINE_SECONDS", "10")
+
+    assert main([]) == 2
+    assert "VEKTIS_TOOL_DEADLINE_SECONDS (10.0) must be at least" in capsys.readouterr().err

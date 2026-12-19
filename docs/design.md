@@ -46,7 +46,7 @@ vektis_mcp/
   cli.py         # vektis-mcp console script; stdio default, --transport streamable-http
   models.py      # public Pydantic response models (Dutch field names, as on the site)
   codes.py       # zorgsoort / kwalificatie tables, validation, lookup
-  settings.py    # VEKTIS_* environment variables, validated at startup
+  settings.py    # VEKTIS_* environment variables, validated by cli.main() before startup
   data/codes.json
   agb/
     client.py    # AgbClient: paced, bounded, transaction-scoped source access
@@ -159,7 +159,8 @@ bundled JSON, extracted from the search form's inline qualification table.
   exponential backoff plus jitter, honouring a delta-seconds `Retry-After`, up to
   `VEKTIS_MAX_RETRIES`. Everything fits inside `VEKTIS_TOOL_DEADLINE_SECONDS`,
   which includes time spent waiting for the pacer.
-- **Blocks**: any other `403` or a challenge page is `SourceBlocked`.
+- **Blocks**: any other `403`, a challenge page, or Vektis's `200` "foutcode 606"
+  page is `SourceBlocked` and is never retried.
 - **Translation**: `InvalidInput` becomes a `ValueError`; `SourceUnavailable`,
   `SourceBlocked` and `ParseError` become MCP tool errors prefixed
   `source_unavailable:`, `source_blocked:` or `parse_error:`. No failure is ever

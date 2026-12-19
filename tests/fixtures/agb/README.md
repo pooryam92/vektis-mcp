@@ -2,8 +2,8 @@
 
 Synthetic, commit-safe reductions of live pages from
 `https://www.vektis.nl/agb-register/`, observed **2026-09-12**. See
-[docs/agb-source-notes.md](../../../docs/agb-source-notes.md) for the full
-verification record (status codes, form fields, selectors).
+[docs/agb-source-notes.md](../../../docs/agb-source-notes.md) for how
+the live site behaves; selectors are in `vektis_mcp/agb/parsers.py`.
 
 Every fixture keeps the tags, classes, attributes and Dutch text labels the
 parsers key on, and drops head metadata, navigation, footers, scripts, styles and
@@ -47,6 +47,8 @@ code-table values, not personal data, and the parsers key on them.
 | `record_vestiging.html` | `GET /agb-register/vestiging-<slug>` → 200 | Header with `-` as the displayed AGB-code (live behaviour: a vestiging page never shows its own code) and the requested URL echoed in `meta[itemprop=url]`/`og:url`; Basisregistratie with numbered `Handelsnaam 1`/`Handelsnaam 2`; Contactgegevens with one address; the parent-onderneming relation rendered **twice** as live (mobile `div.d-md-none` `card-table-card` + desktop `div.card-table-container.d-none.d-md-block` table); Bevoegdheden; `Relaties` → `Werkzaam als zorgverlener`. |
 | `record_not_found.html` | `GET /agb-register/zorgverlener-99999999` → **404** (identical for a wrong-type URL such as `onderneming-<zorgverlener code>`) | The rendered 404 body only: `h1.h3` "De pagina die je zoekt is niet gevonden" plus the site-search form. Nothing synthesised; no redirect is involved. |
 | `session_expired.html` | `POST /agb-register/zoeken/resultaten` with a stale `_token` and no cookies → **419** | Laravel's default "Page Expired" page, as observed (not reconstructed); only the inline Tailwind `<style>` block was dropped. |
+| `record_onderneming_empty_relation.html` | onderneming without zorgverleners, 2026-12-19 | The empty-state caption "Bij deze onderneming werken geen zorgverleners" (seen live), a vestiging address split by `<br>` (assumed, not captured live) and an ended onderneming relation. |
+| `blocked_606.html` | any URL from a blocked IP → **200**, 2026-12-19 | Vektis's "foutcode 606" error page, trimmed to its `main` content. |
 
 Useful invariants for tests: search fixtures parse with the legacy
 `vektis_agb.RowParser`/`parse_count`; `search_results_*` headings match their row

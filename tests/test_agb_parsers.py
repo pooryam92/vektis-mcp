@@ -24,6 +24,7 @@ from vektis_mcp.agb.parsers import (
 )
 from vektis_mcp.agb.slugs import code_from_record_url
 from vektis_mcp.agb.types import RecordIdentity, SourcePage
+from vektis_mcp.models import Relaties
 
 FIXTURES = Path(__file__).parent / "fixtures" / "agb"
 FETCHED_AT = datetime(2026, 9, 12, 14, 30, tzinfo=UTC)
@@ -34,6 +35,7 @@ DETAIL_URLS = {
     "record_zorgverlener.html": ("zorgverlener", "01999001"),
     "record_zorgverlener_ended.html": ("zorgverlener", "01999009"),
     "record_onderneming.html": ("onderneming", "01999100"),
+    "record_onderneming_empty_relation.html": ("onderneming", "01999100"),
     "record_vestiging.html": ("vestiging", "71999001"),
 }
 
@@ -192,7 +194,7 @@ def test_search_empty_page_is_recognized_not_guessed() -> None:
     assert parsed.is_empty is True
     assert parsed.rows == []
     assert parsed.raw_row_count == 0
-    assert parsed.source_total is None
+    assert parsed.source_total == 0
     assert parsed.cap_marker is False
 
 
@@ -619,6 +621,134 @@ def test_record_onderneming_relation_tables_do_not_bleed_into_each_other() -> No
     assert relaties.onderneming is None
     # The vestiging relation's own address column must not land in `rol`.
     assert relaties.vestigingen[0].rol == ""
+
+
+def test_record_empty_state_relation_caption_is_an_empty_list() -> None:
+    page, identity = identity_of("record_onderneming_empty_relation.html")
+
+    record = parse_record(page, identity, ALL_SECTIONS)
+
+    assert record.unavailable_sections == []
+    assert record.relaties is not None
+    assert record.relaties.zorgverleners == []
+    assert [r.agbcode for r in record.relaties.vestigingen] == ["71999001"]
+    assert [r.agbcode for r in record.relaties.ondernemingen] == ["01999101"]
+
+
+@pytest.mark.parametrize("caption", [
+    "Deze onderneming heeft geen vestigingen",
+    "Ik heb geen arbeidsrelaties",
+    "Deze onderneming heeft geen relatie met andere ondernemingen",
+])
+def test_record_other_empty_state_relation_captions_are_empty(caption: str) -> None:
+    identity = RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk")
+    html = f"""<html><body><div class="container">
+      <h2 class="h3 mb-0">Relaties</h2>
+      <table class="card-table table"><caption class="visually-hidden">{caption}</caption>
+        <tbody class="card-table__body"></tbody></table>
+    </div></body></html>"""
+
+    relaties = parse_record(html_page(html), identity, ["relaties"]).relaties
+
+    assert relaties == Relaties()
+
+
+def test_record_only_empty_state_caption_still_counts_as_relaties_present() -> None:
+    identity = RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk")
+    html = """<html><body><div class="container">
+      <table><caption>Bij deze onderneming werken geen zorgverleners</caption><tbody></tbody></table>
+    </div></body></html>"""
+
+    record = parse_record(html_page(html), identity, ["relaties"])
+
+    assert record.unavailable_sections == []
+    assert record.relaties == Relaties()
+
+
+def test_record_empty_state_caption_over_a_table_with_records_is_a_parse_error() -> None:
+    page, identity = identity_of("record_onderneming.html")
+    html = page.html.replace(
+        "Bij deze onderneming werken de volgende zorgverleners",
+        "Bij deze onderneming werken geen zorgverleners",
+    )
+
+    with pytest.raises(ParseError, match="lists records"):
+        parse_record(html_page(html, url=page.url), identity, ["relaties"])
+
+
+def test_record_parse_error_names_the_failing_section() -> None:
+    page, identity = identity_of("record_onderneming.html")
+    html = page.html.replace(
+        "Bij deze onderneming werken de volgende zorgverleners", "New relation caption"
+    )
+
+    with pytest.raises(ParseError, match=r"section 'relaties': unrecognized detail table caption.*retry without 'relaties'"):
+        parse_record(html_page(html, url=page.url), identity, ["basisregistratie", "relaties"])
+    record = parse_record(html_page(html, url=page.url), identity, ["basisregistratie", "contact"])
+    assert record.basisregistratie is not None
+
+
+def test_record_malformed_card_section_names_its_section() -> None:
+    identity = RecordIdentity(record_type="zorgverlener", agbcode="01999001", naam="A. Testpersoon")
+
+    with pytest.raises(ParseError, match="section 'kwalificaties'"):
+        parse_record(html_page(MALFORMED_KWALIFICATIE), identity, ["kwalificaties"])
+
+
+def test_relation_address_lines_are_kept_apart() -> None:
+    page, identity = identity_of("record_onderneming_empty_relation.html")
+
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None
+    assert relaties.vestigingen[0].adres == "Teststraat 1, 1234AB Teststad"
+
+
+def test_relation_address_in_block_elements_is_kept_apart() -> None:
+    identity = RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk")
+    html = """<html><body><div class="container"><h2>Relaties</h2>
+      <table><caption>Deze onderneming heeft de volgende vestigingen</caption>
+        <thead><tr><th>Naam</th><th>Adres</th><th>AGB-code</th><th>Start</th><th>Einde</th></tr></thead>
+        <tbody><tr>
+          <td><a href="https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d">Praktijk</a></td>
+          <td><div>Teststraat 1</div><div>1234AB <span>Teststad</span></div></td>
+          <td>-</td><td>09-12-2021</td><td>-</td>
+        </tr></tbody>
+      </table></div></body></html>"""
+
+    relaties = parse_record(html_page(html), identity, ["relaties"]).relaties
+
+    assert relaties is not None
+    assert relaties.vestigingen[0].adres == "Teststraat 1, 1234AB Teststad"
+
+
+def test_relation_ended_flag_follows_einde_and_the_fetch_date() -> None:
+    page, identity = identity_of("record_onderneming_empty_relation.html")
+
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None
+    assert [(r.einde, r.beeindigd) for r in relaties.vestigingen] == [("", False)]
+    assert [(r.einde, r.beeindigd) for r in relaties.ondernemingen] == [("2024-12-31", True)]
+    # An einde after the fetch date is announced, not yet in effect.
+    future = html_page(page.html.replace("31-12-2024", "31-12-2030"), url=page.url)
+    later = parse_record(future, identity, ["relaties"]).relaties
+    assert later is not None
+    assert [(r.einde, r.beeindigd) for r in later.ondernemingen] == [("2030-12-31", False)]
+
+
+def test_relation_ended_flag_uses_the_dutch_calendar_date() -> None:
+    """23:30 UTC on 30 December is already 31 December in the Netherlands."""
+    page, identity = identity_of("record_onderneming_empty_relation.html")
+    late = SourcePage(
+        html=page.html, url=page.url, status_code=200,
+        fetched_at=datetime(2024, 12, 30, 23, 30, tzinfo=UTC),
+    )
+
+    relaties = parse_record(late, identity, ["relaties"]).relaties
+
+    assert relaties is not None
+    assert [(r.einde, r.beeindigd) for r in relaties.ondernemingen] == [("2024-12-31", True)]
 
 
 def test_record_vestiging_all_sections() -> None:

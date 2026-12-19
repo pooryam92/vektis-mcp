@@ -381,6 +381,34 @@ async def test_challenge_page_on_200_is_blocked():
     assert len(source.requests) == 1
 
 
+async def test_vektis_606_error_page_on_the_form_is_blocked_and_not_retried():
+    """The 606 page has no _token; it must be a block, not a parse error, and not retried."""
+    blocked = fixture("blocked_606.html")
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, html=blocked)
+
+    client, source, clock = build(handler, settings=Settings(max_retries=5))
+
+    with pytest.raises(SourceBlocked, match="foutcode 606"):
+        await client.search(ZORGVERLENER)
+    assert len(source.requests) == 1
+    assert clock.sleeps == []
+
+
+async def test_vektis_606_error_page_on_a_detail_page_is_blocked():
+    blocked = fixture("blocked_606.html")
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, html=blocked)
+
+    client, source, _ = build(handler)
+
+    with pytest.raises(SourceBlocked, match="Do not retry right away"):
+        await client.fetch_record(RECORD_URL)
+    assert len(source.requests) == 1
+
+
 async def test_redirect_back_to_the_form_is_treated_as_expiry_then_unavailable():
     def handler(request: httpx.Request, n: int) -> httpx.Response:
         if request.method == "GET" and str(request.url) == FORM_URL:

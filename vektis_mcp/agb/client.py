@@ -5,8 +5,7 @@ explicitly followed and bounded redirects, one restart on session expiry,
 bounded retries with backoff, and a total deadline. Nothing here parses a page
 beyond what the control flow needs; that is ``parsers.py``'s job.
 
-Field names, encodings and status codes are the ones verified live on
-2026-09-12 and recorded in ``docs/agb-source-notes.md``:
+Source behaviour this relies on (details in ``docs/agb-source-notes.md``):
 
 * the CSRF token is the ``_token`` *form input* (the ``<head>`` meta tag holds a
   different value and must not be used);
@@ -18,7 +17,9 @@ Field names, encodings and status codes are the ones verified live on
 * ``kwalificaties[]`` is a repeated bracketed key, not a joined list;
 * ``g-recaptcha-response`` is not enforced and is omitted;
 * an expired token/session answers ``419`` with Laravel's "Page Expired" page;
-* detail pages are sessionless and answer ``404`` for an unknown record.
+* detail pages are sessionless and answer ``404`` for an unknown record;
+* a blocked IP gets HTTP 200 with the "foutcode 606" error page on every URL,
+  which is ``SourceBlocked`` and never retried.
 """
 
 from __future__ import annotations
@@ -79,6 +80,8 @@ CHALLENGE_MARKERS = (
     "__cf_chl_",
     "checking if the site connection is secure",
 )
+#: Vektis's own block page, served with HTTP 200 to an IP it has blocked.
+VEKTIS_BLOCK_MARKERS = ("foutcode 606",)
 
 
 #: MCP search side -> the source's ``zorgpartijtype`` radio value.
@@ -120,8 +123,7 @@ class AgbClient:
         self._settings = settings
         self._pacer = pacer
         self._transport = transport
-        # Share the pacer's time sources so backoff and the deadline move with
-        # pacing; tests inject a fake clock once and the whole client follows.
+        # The pacer's clock, so a fake clock in tests drives backoff and deadlines too.
         self._clock = pacer.clock
         self._sleep = pacer.sleep
 
@@ -375,7 +377,6 @@ class AgbClient:
                 "Accept-Language": ACCEPT_LANGUAGE,
                 "Upgrade-Insecure-Requests": "1",
             },
-            # None means httpx builds its own transport, exactly as before.
             transport=self._transport,
         )
 
@@ -490,6 +491,13 @@ class AgbClient:
                 retry_after=self._retry_after(response),
             )
         if status == 200:
+            if self._vektis_block_marker(response):
+                # Never retried: more requests only prolong the block.
+                raise SourceBlocked(
+                    "Vektis answered with its error page 'foutcode 606', which it "
+                    "serves to clients it has blocked for sending too many requests. "
+                    "Do not retry right away; wait a while (the block can last hours)."
+                )
             if self._challenge_marker(response):
                 raise SourceBlocked("the source answered with a challenge page")
             return
@@ -508,13 +516,21 @@ class AgbClient:
 
     @classmethod
     def _challenge_marker(cls, response: httpx.Response) -> bool:
+        return cls._html_contains_any(response, CHALLENGE_MARKERS)
+
+    @classmethod
+    def _vektis_block_marker(cls, response: httpx.Response) -> bool:
+        return cls._html_contains_any(response, VEKTIS_BLOCK_MARKERS)
+
+    @staticmethod
+    def _html_contains_any(response: httpx.Response, markers: tuple[str, ...]) -> bool:
         if "html" not in response.headers.get("content-type", "text/html"):
             return False
         try:
             body = response.text.lower()
         except (UnicodeDecodeError, httpx.ResponseNotRead):  # pragma: no cover
             return False
-        return any(marker in body for marker in CHALLENGE_MARKERS)
+        return any(marker in body for marker in markers)
 
     @staticmethod
     def _retry_after(response: httpx.Response) -> float | None:

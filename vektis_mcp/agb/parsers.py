@@ -46,28 +46,29 @@ Detail pages (`GET /agb-register/<type>-<code|slug>`)
   relaties            one `table` per relation, scoped by its exact
                       `caption.visually-hidden` (see `_RELATION_TABLES`); the
                       mobile-only `.d-md-none` `card-table-card` duplicate of a
-                      relation is ignored.
+                      relation is ignored. An empty relation is a table whose
+                      caption says "geen" ("Bij deze onderneming werken geen
+                      zorgverleners") and yields an empty list.
 
 Conventions: all dates are normalized to ISO `YYYY-MM-DD` ("-" becomes ""), all
 text is whitespace-collapsed with nbsp stripped, and anything recognized but
 structurally wrong raises `ParseError` rather than being silently dropped.
 
-Hardening: table columns are mapped by required, unique header labels, with a
-single direct tbody; the positions and styling classes above are observations,
-not requirements. Captions need no styling class. Heading levels are flexible
-for section discovery, contact labels do not depend on styling, and identity
-codes can be read from standalone header text. Missing requested sections fail
-except for the known absence of contact on individual providers. This deliberately
-prefers an explicit failure for unseen valid layouts over silent partial data.
+Hardening: table columns are mapped by header label, not position, and the
+classes above are observations, not requirements. Missing requested sections
+fail (except contact on individual providers): an explicit failure beats silent
+partial data.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
-from datetime import datetime
+from collections.abc import Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
 from typing import Literal
 from urllib.parse import urljoin
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser, LexborNode as Node
 
@@ -105,8 +106,6 @@ __all__ = [
     "parse_search",
 ]
 
-# docs/tools.md: omitting `sections` requests these two. Exposed here so the service and
-# the tool adapters share one definition of the default.
 DEFAULT_SECTIONS: tuple[RecordSection, ...] = ("basisregistratie", "kwalificaties")
 
 _ALL_SECTIONS: tuple[RecordSection, ...] = (
@@ -130,6 +129,11 @@ _NL_DATE_RE = re.compile(r"^[0-9]{2}-[0-9]{2}-[0-9]{4}$")
 # Kwalificatie card titles append the four-digit code: "Huisarts 0101".
 _KWALIFICATIE_TITLE_RE = re.compile(r"^(?P<naam>.*\S)\s+(?P<code>[0-9]{4})$")
 _PERIOD_LABELS = ("Start", "Einde")
+
+try:
+    _SOURCE_TZ = ZoneInfo("Europe/Amsterdam")
+except ZoneInfoNotFoundError:  # pragma: no cover - no tz database (Windows without tzdata)
+    _SOURCE_TZ = UTC
 
 
 # --- text helpers ----------------------------------------------------------
@@ -196,17 +200,33 @@ def _has_ancestor_class(node: Node, css_class: str) -> bool:
     return _ancestor_with_class(node, css_class) is not None
 
 
-def _br_lines(node: Node) -> list[str]:
-    """Split an element's text on `<br>`, the way the address blocks are built."""
+_BLOCK_TAGS = frozenset({"div", "p", "li", "address"})
+
+
+def _lines(node: Node) -> list[str]:
+    """An element's text split on `<br>` and block-level child boundaries."""
     lines: list[str] = []
     buffer: list[str] = []
-    for child in node.iter(include_text=True):
-        if child.tag == "br":
-            lines.append(_norm("".join(buffer)))
-            buffer = []
-        else:
-            buffer.append(child.text() if child.tag == "-text" else child.text() or "")
-    lines.append(_norm("".join(buffer)))
+
+    def flush() -> None:
+        lines.append(_norm("".join(buffer)))
+        buffer.clear()
+
+    def walk(current: Node) -> None:
+        for child in current.iter(include_text=True):
+            if child.tag == "-text":
+                buffer.append(child.text() or "")
+            elif child.tag == "br":
+                flush()
+            elif child.tag in _BLOCK_TAGS:
+                flush()
+                walk(child)
+                flush()
+            else:
+                walk(child)
+
+    walk(node)
+    flush()
     return [line for line in lines if line]
 
 
@@ -307,9 +327,13 @@ def parse_search(page: SourcePage) -> ParsedSearchPage:
     if is_empty and rows:
         raise ParseError("search page shows the empty marker and result rows at once")
 
+    source_total = _parse_count(search_scope)
+    if is_empty and source_total is None:
+        source_total = 0
+
     return ParsedSearchPage(
         rows=rows,
-        source_total=_parse_count(search_scope),
+        source_total=source_total,
         raw_row_count=len(rows),
         is_empty=is_empty,
         cap_marker=cap_marker,
@@ -611,13 +635,22 @@ def parse_record(
     tree = HTMLParser(page.html)
     requested = _dedupe_sections(sections)
 
-    containers = {
+    containers: dict[str, Node | None] = {
         "basisregistratie": _basisregistratie_section(tree),
         "contact": _contact_container(tree),
-        "kwalificaties": _cards_container(tree, "Mijn kwalificaties") if "kwalificaties" in requested else None,
-        "erkenningen": _cards_container(tree, "Mijn erkenningen") if "erkenningen" in requested else None,
+        "kwalificaties": None,
+        "erkenningen": None,
     }
-    relation_tables = _relation_tables(tree) if "relaties" in requested else []
+    if "kwalificaties" in requested:
+        with _section_errors("kwalificaties"):
+            containers["kwalificaties"] = _cards_container(tree, "Mijn kwalificaties")
+    if "erkenningen" in requested:
+        with _section_errors("erkenningen"):
+            containers["erkenningen"] = _cards_container(tree, "Mijn erkenningen")
+    relation_tables: list[tuple[str, tuple[str, ...], Node]] = []
+    if "relaties" in requested:
+        with _section_errors("relaties"):
+            relation_tables = _relation_tables(tree)
     available = {
         "basisregistratie": containers["basisregistratie"] is not None,
         "contact": containers["contact"] is not None,
@@ -630,21 +663,26 @@ def parse_record(
     unexpected = [section for section in unavailable
                   if not (section == "contact" and identity.record_type == "zorgverlener")]
     if unexpected:
-        raise ParseError(f"requested sections missing or unrecognized: {', '.join(unexpected)}")
+        raise ParseError(
+            f"requested sections missing or unrecognized: {', '.join(unexpected)}; "
+            "the other sections may still parse if you retry without "
+            f"{'it' if len(unexpected) == 1 else 'them'}"
+        )
     parsed: dict[str, object] = {}
     for section in requested:
         if not available[section]:
             continue
-        if section == "basisregistratie":
-            parsed[section] = _parse_basisregistratie(containers["basisregistratie"])
-        elif section == "contact":
-            parsed[section] = _parse_contact(containers["contact"])
-        elif section == "kwalificaties":
-            parsed[section] = _parse_kwalificaties(containers["kwalificaties"])
-        elif section == "erkenningen":
-            parsed[section] = _parse_erkenningen(containers["erkenningen"])
-        elif section == "relaties":
-            parsed[section] = _parse_relaties(relation_tables)
+        with _section_errors(section):
+            if section == "basisregistratie":
+                parsed[section] = _parse_basisregistratie(containers["basisregistratie"])
+            elif section == "contact":
+                parsed[section] = _parse_contact(containers["contact"])
+            elif section == "kwalificaties":
+                parsed[section] = _parse_kwalificaties(containers["kwalificaties"])
+            elif section == "erkenningen":
+                parsed[section] = _parse_erkenningen(containers["erkenningen"])
+            elif section == "relaties":
+                parsed[section] = _parse_relaties(relation_tables, _source_date(page.fetched_at))
 
     return Record(
         record_type=identity.record_type,
@@ -661,6 +699,23 @@ def parse_record(
         erkenningen=parsed.get("erkenningen"),  # type: ignore[arg-type]
         relaties=parsed.get("relaties"),  # type: ignore[arg-type]
     )
+
+
+def _source_date(moment: datetime) -> date:
+    """The calendar date in the Netherlands, where the register's dates apply."""
+    return moment.astimezone(_SOURCE_TZ).date()
+
+
+@contextmanager
+def _section_errors(section: RecordSection) -> Iterator[None]:
+    """Name the failing section in a `ParseError`, so a caller can drop just it."""
+    try:
+        yield
+    except ParseError as exc:
+        raise ParseError(
+            f"section {section!r}: {exc}; the other sections may still parse "
+            f"if you retry without {section!r}"
+        ) from exc
 
 
 def _dedupe_sections(sections: Iterable[RecordSection]) -> list[RecordSection]:
@@ -759,7 +814,7 @@ def _parse_contact(container: Node | None) -> Contact:
             paragraph = holder.css_first("p") if holder is not None else None
             if paragraph is None:
                 raise ParseError(f"address {soort!r} has no address lines")
-            lines = _br_lines(paragraph)
+            lines = _lines(paragraph)
             straat = lines[0] if lines else ""
             postcode, plaats = _split_pair(lines[1]) if len(lines) > 1 else ("", "")
             provincie, land = _split_pair(lines[2]) if len(lines) > 2 else ("", "")
@@ -915,31 +970,53 @@ _RELATION_TABLES: dict[str, tuple[str, tuple[str, ...]]] = {
     ),
 }
 
-_RELATION_LISTS = ("vestigingen", "zorgverleners", "ondernemingen", "arbeidsrelaties")
+#: An empty relation is a table captioned e.g. "Bij deze onderneming werken geen
+#: zorgverleners". Only that wording was seen live; any caption with "geen" and a
+#: relation noun is treated alike, as long as the table links to no records.
+_EMPTY_CAPTION_RE = re.compile(r"\bgeen\b", re.IGNORECASE)
+_RELATION_NOUN_RE = re.compile(r"zorgverlener|vestiging|onderneming|relatie", re.IGNORECASE)
+_RECORD_LINK_MARKER = "/agb-register/"
+
+
+def _is_empty_relation_caption(caption: str) -> bool:
+    return bool(_EMPTY_CAPTION_RE.search(caption) and _RELATION_NOUN_RE.search(caption))
 
 
 def _relation_tables(tree: HTMLParser) -> list[tuple[str, tuple[str, ...], Node]]:
     """Relation tables scoped by their exact caption, in document order.
 
-    Several relation tables share one page block, so scoping by caption (never
-    "all rows in the block") is what keeps them apart. The mobile-only
-    `.d-md-none` duplicate of a relation is not a table and is skipped anyway;
-    the explicit ancestor check keeps that true if the markup changes.
+    Several tables share one page block, so scoping by caption keeps them apart.
+    Mobile-only `.d-md-none` duplicates are skipped; empty-state tables add no rows.
     """
     tables: list[tuple[str, tuple[str, ...], Node]] = []
+    empty_tables: set[int] = set()
     for caption in tree.css("caption"):
-        spec = _RELATION_TABLES.get(_text(caption))
+        caption_text = _text(caption)
+        spec = _RELATION_TABLES.get(caption_text)
         if spec is None:
-            if not _has_ancestor_class(caption, "d-md-none"):
-                raise ParseError(f"unrecognized detail table caption: {_text(caption)!r}")
-            continue
+            if _has_ancestor_class(caption, "d-md-none"):
+                continue
+            if _is_empty_relation_caption(caption_text):
+                table = caption.parent
+                if table is None or table.tag != "table":
+                    raise ParseError("relation caption is not inside a table")
+                if any(
+                    _RECORD_LINK_MARKER in (link.attributes.get("href") or "")
+                    for link in table.css("a[href]")
+                ):
+                    raise ParseError(
+                        f"empty-state relation table {caption_text!r} lists records"
+                    )
+                empty_tables.add(table.mem_id)
+                continue
+            raise ParseError(f"unrecognized detail table caption: {caption_text!r}")
         table = caption.parent
         if table is None or table.tag != "table":
             raise ParseError("relation caption is not inside a table")
         if _has_ancestor_class(table, "d-md-none"):
             continue
         tables.append((spec[0], spec[1], table))
-    recognized = {table.mem_id for _, _, table in tables}
+    recognized = {table.mem_id for _, _, table in tables} | empty_tables
     for table in tree.css("table"):
         if not _has_ancestor_class(table, "d-md-none") and table.mem_id not in recognized:
             raise ParseError("unrecognized detail table; relations may be incomplete")
@@ -950,6 +1027,9 @@ def _relaties_heading(tree: HTMLParser) -> bool:
     """True when the page shows a relations heading even with no tables."""
     if _find_by_text(tree, "h1, h2, h3, h4, h5, h6", "Relaties", *(_RELATION_TABLES.keys())) is not None:
         return True
+    for caption in tree.css("caption"):
+        if _is_empty_relation_caption(_text(caption)):
+            return True
     for heading in tree.css("h2"):
         if _text(heading).split(" ")[0] in ("Relaties", "Vestigingen", "Zorgverleners", "Ondernemingen"):
             return True
@@ -959,12 +1039,13 @@ def _relaties_heading(tree: HTMLParser) -> bool:
     return False
 
 
-def _parse_relaties(tables: list[tuple[str, tuple[str, ...], Node]]) -> Relaties:
+def _parse_relaties(tables: list[tuple[str, tuple[str, ...], Node]], as_of: date) -> Relaties:
+    """Relations from their tables; `as_of` decides which count as ended."""
     relaties = Relaties()
     for field, columns, table in tables:
         columns = _table_columns(table, columns)
         body = _table_body(table)
-        rows = [_parse_relation_row(row, columns) for row in _children(body, "tr")]
+        rows = [_parse_relation_row(row, columns, as_of) for row in _children(body, "tr")]
         if field == "onderneming":
             if rows and relaties.onderneming is None:
                 relaties.onderneming = rows[0]
@@ -973,7 +1054,7 @@ def _parse_relaties(tables: list[tuple[str, tuple[str, ...], Node]]) -> Relaties
     return relaties
 
 
-def _parse_relation_row(row: Node, columns: tuple[str, ...]) -> Relatie:
+def _parse_relation_row(row: Node, columns: tuple[str, ...], as_of: date) -> Relatie:
     cells = _children(row, "td")
     if len(cells) != len(columns):
         raise ParseError(
@@ -992,11 +1073,14 @@ def _parse_relation_row(row: Node, columns: tuple[str, ...]) -> Relatie:
     target_url = urljoin(f"{BASE_URL}/", href) if href else ""
     agbcode = _row_code(_text(values["agbcode"]), target_url, what="relation row")
 
+    einde = _iso_date(_text(values["einde"]), what="relation end date")
     return Relatie(
         naam=naam,
         agbcode=agbcode,
         rol=_text(values["rol"]) if "rol" in values else "",
-        adres=_text(values["adres"]) if "adres" in values else "",
+        # text() alone would glue "Straat 13" and "9403DA Assen" together.
+        adres=", ".join(_lines(values["adres"])) if "adres" in values else "",
         start=_iso_date(_text(values["start"]), what="relation start date"),
-        einde=_iso_date(_text(values["einde"]), what="relation end date"),
+        einde=einde,
+        beeindigd=bool(einde) and einde <= as_of.isoformat(),
     )
