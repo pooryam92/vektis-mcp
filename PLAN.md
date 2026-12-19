@@ -52,12 +52,6 @@
 - [ ] One real client session (Inspector or Claude Code) in mock mode, over stdio and HTTP
 - [ ] Delete this file
 
-## Later
-
-- Interactive views in the chat
-- Prompts
-- Release: CI, PyPI, MCP Registry, CHANGELOG
-
 ## Dropped
 
 - Asking the user to pick between ambiguous records
