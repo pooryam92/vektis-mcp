@@ -2,36 +2,61 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "{\n  \"outcome\": \"ambiguous\",\n  \"record\": null,\n  \"candidates\": [\n    {\n      \"record_type\": \"zorgverlener\",\n      \"naam\": \"A. Testpersoon\",\n      \"agbcode\": \"01999001\",\n      \"adres\": \"\",\n      \"postcode\": \"\",\n      \"plaats\": \"\",\n      \"einddatum\": \"\",\n      \"source_url\": \"https://www.vektis.nl/agb-register/zorgverlener-01999001\"\n    },\n    {\n      \"record_type\": \"onderneming\",\n      \"naam\": \"Praktijk Voorbeeld B.V.\",\n      \"agbcode\": \"01999001\",\n      \"adres\": \"\",\n      \"postcode\": \"\",\n      \"plaats\": \"\",\n      \"einddatum\": \"\",\n      \"source_url\": \"https://www.vektis.nl/agb-register/onderneming-01999001\"\n    }\n  ]\n}"
+        "text_json": {
+          "candidates": [
+            {
+              "adres": "",
+              "agbcode": "01999001",
+              "einddatum": "",
+              "naam": "A. Testpersoon",
+              "plaats": "",
+              "postcode": "",
+              "record_type": "zorgverlener",
+              "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001"
+            },
+            {
+              "adres": "",
+              "agbcode": "01999001",
+              "einddatum": "",
+              "naam": "Praktijk Voorbeeld B.V.",
+              "plaats": "",
+              "postcode": "",
+              "record_type": "onderneming",
+              "source_url": "https://www.vektis.nl/agb-register/onderneming-01999001"
+            }
+          ],
+          "outcome": "ambiguous",
+          "record": null
+        },
+        "type": "text"
       }
     ],
+    "isError": false,
     "structuredContent": {
-      "outcome": "ambiguous",
-      "record": null,
       "candidates": [
         {
-          "record_type": "zorgverlener",
-          "naam": "A. Testpersoon",
-          "agbcode": "01999001",
           "adres": "",
-          "postcode": "",
-          "plaats": "",
+          "agbcode": "01999001",
           "einddatum": "",
+          "naam": "A. Testpersoon",
+          "plaats": "",
+          "postcode": "",
+          "record_type": "zorgverlener",
           "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001"
         },
         {
-          "record_type": "onderneming",
-          "naam": "Praktijk Voorbeeld B.V.",
-          "agbcode": "01999001",
           "adres": "",
-          "postcode": "",
-          "plaats": "",
+          "agbcode": "01999001",
           "einddatum": "",
+          "naam": "Praktijk Voorbeeld B.V.",
+          "plaats": "",
+          "postcode": "",
+          "record_type": "onderneming",
           "source_url": "https://www.vektis.nl/agb-register/onderneming-01999001"
         }
-      ]
-    },
-    "isError": false
+      ],
+      "outcome": "ambiguous",
+      "record": null
+    }
   }
 }

@@ -148,7 +148,9 @@ def capture() -> dict[str, Any]:
             "resources": session.request("resources/list"),
         }
         for key, (tool, arguments) in CALLS.items():
-            snapshot[f"call/{key}"] = session.request("tools/call", {"name": tool, "arguments": arguments})
+            snapshot[f"call/{key}"] = _parse_text_json(
+                session.request("tools/call", {"name": tool, "arguments": arguments})
+            )
         for key, uri in RESOURCES.items():
             snapshot[f"read/{key}"] = session.request("resources/read", {"uri": uri})
         return snapshot
@@ -158,6 +160,20 @@ def capture() -> dict[str, Any]:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             process.kill()
+
+
+def _parse_text_json(response: dict[str, Any]) -> dict[str, Any]:
+    """Replace JSON text content with its parsed value, so formatting is not compared but data is."""
+    for block in response.get("result", {}).get("content", []):
+        if block.get("type") != "text":
+            continue
+        try:
+            parsed = json.loads(block["text"])
+        except json.JSONDecodeError:
+            continue
+        del block["text"]
+        block["text_json"] = parsed
+    return response
 
 
 def _path(key: str) -> Path:
@@ -174,7 +190,7 @@ def snapshot() -> dict[str, Any]:
         for old in SNAPSHOTS.glob("*.json"):
             old.unlink()
         for key, value in first.items():
-            _path(key).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            _path(key).write_text(json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     return first
 
 

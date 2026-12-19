@@ -2,39 +2,67 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "{\n  \"entity_kind\": \"zorgverlener\",\n  \"results\": [\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"0101\",\n      \"naam\": \"Huisarts\",\n      \"parent_code\": \"01\"\n    },\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"0102\",\n      \"naam\": \"Huisarts, medicatiebeoordeling chronisch UR-geneesmiddelgebr\",\n      \"parent_code\": \"01\"\n    },\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"0103\",\n      \"naam\": \"Huisarts, Uitsluitend waarnemend\",\n      \"parent_code\": \"01\"\n    },\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"0110\",\n      \"naam\": \"Huisarts, Apotheekhoudend\",\n      \"parent_code\": \"01\"\n    }\n  ]\n}"
+        "text_json": {
+          "entity_kind": "zorgverlener",
+          "results": [
+            {
+              "code": "0101",
+              "kind": "kwalificatie",
+              "naam": "Huisarts",
+              "parent_code": "01"
+            },
+            {
+              "code": "0102",
+              "kind": "kwalificatie",
+              "naam": "Huisarts, medicatiebeoordeling chronisch UR-geneesmiddelgebr",
+              "parent_code": "01"
+            },
+            {
+              "code": "0103",
+              "kind": "kwalificatie",
+              "naam": "Huisarts, Uitsluitend waarnemend",
+              "parent_code": "01"
+            },
+            {
+              "code": "0110",
+              "kind": "kwalificatie",
+              "naam": "Huisarts, Apotheekhoudend",
+              "parent_code": "01"
+            }
+          ]
+        },
+        "type": "text"
       }
     ],
+    "isError": false,
     "structuredContent": {
       "entity_kind": "zorgverlener",
       "results": [
         {
-          "kind": "kwalificatie",
           "code": "0101",
+          "kind": "kwalificatie",
           "naam": "Huisarts",
           "parent_code": "01"
         },
         {
-          "kind": "kwalificatie",
           "code": "0102",
+          "kind": "kwalificatie",
           "naam": "Huisarts, medicatiebeoordeling chronisch UR-geneesmiddelgebr",
           "parent_code": "01"
         },
         {
-          "kind": "kwalificatie",
           "code": "0103",
+          "kind": "kwalificatie",
           "naam": "Huisarts, Uitsluitend waarnemend",
           "parent_code": "01"
         },
         {
-          "kind": "kwalificatie",
           "code": "0110",
+          "kind": "kwalificatie",
           "naam": "Huisarts, Apotheekhoudend",
           "parent_code": "01"
         }
       ]
-    },
-    "isError": false
+    }
   }
 }

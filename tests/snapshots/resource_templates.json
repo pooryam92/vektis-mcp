@@ -2,10 +2,10 @@
   "result": {
     "resourceTemplates": [
       {
-        "name": "codes_resource",
-        "uriTemplate": "vektis://codes/{side}",
         "description": "Zorgsoorten and their kwalificaties for one side of the register, as JSON.",
-        "mimeType": "text/plain"
+        "mimeType": "text/plain",
+        "name": "codes_resource",
+        "uriTemplate": "vektis://codes/{side}"
       }
     ]
   }

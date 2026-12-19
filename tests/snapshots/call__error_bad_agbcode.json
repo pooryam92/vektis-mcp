@@ -2,8 +2,8 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "Invalid arguments for agb_get_record: agbcode must be exactly eight digits, leading zeros included, e.g. '01000451' (got '1000451')"
+        "text": "Invalid arguments for agb_get_record: agbcode must be exactly eight digits, leading zeros included, e.g. '01000451' (got '1000451')",
+        "type": "text"
       }
     ],
     "isError": true

@@ -2,45 +2,79 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "{\n  \"entity_kind\": \"organisatie\",\n  \"results\": [\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"01\",\n      \"naam\": \"Huisartsen\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"0100\",\n      \"naam\": \"Huisartsenpraktijk\",\n      \"parent_code\": \"01\"\n    },\n    {\n      \"kind\": \"zorgsoort\",\n      \"code\": \"50\",\n      \"naam\": \"Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab\",\n      \"parent_code\": null\n    },\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"5308\",\n      \"naam\": \"Huisarts verplaatste zorg\",\n      \"parent_code\": \"53\"\n    },\n    {\n      \"kind\": \"kwalificatie\",\n      \"code\": \"5321\",\n      \"naam\": \"Innovatie experiment voor Huisartsenzorg\",\n      \"parent_code\": \"53\"\n    }\n  ]\n}"
+        "text_json": {
+          "entity_kind": "organisatie",
+          "results": [
+            {
+              "code": "01",
+              "kind": "zorgsoort",
+              "naam": "Huisartsen",
+              "parent_code": null
+            },
+            {
+              "code": "0100",
+              "kind": "kwalificatie",
+              "naam": "Huisartsenpraktijk",
+              "parent_code": "01"
+            },
+            {
+              "code": "50",
+              "kind": "zorgsoort",
+              "naam": "Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab",
+              "parent_code": null
+            },
+            {
+              "code": "5308",
+              "kind": "kwalificatie",
+              "naam": "Huisarts verplaatste zorg",
+              "parent_code": "53"
+            },
+            {
+              "code": "5321",
+              "kind": "kwalificatie",
+              "naam": "Innovatie experiment voor Huisartsenzorg",
+              "parent_code": "53"
+            }
+          ]
+        },
+        "type": "text"
       }
     ],
+    "isError": false,
     "structuredContent": {
       "entity_kind": "organisatie",
       "results": [
         {
-          "kind": "zorgsoort",
           "code": "01",
+          "kind": "zorgsoort",
           "naam": "Huisartsen",
           "parent_code": null
         },
         {
-          "kind": "kwalificatie",
           "code": "0100",
+          "kind": "kwalificatie",
           "naam": "Huisartsenpraktijk",
           "parent_code": "01"
         },
         {
-          "kind": "zorgsoort",
           "code": "50",
+          "kind": "zorgsoort",
           "naam": "Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab",
           "parent_code": null
         },
         {
-          "kind": "kwalificatie",
           "code": "5308",
+          "kind": "kwalificatie",
           "naam": "Huisarts verplaatste zorg",
           "parent_code": "53"
         },
         {
-          "kind": "kwalificatie",
           "code": "5321",
+          "kind": "kwalificatie",
           "naam": "Innovatie experiment voor Huisartsenzorg",
           "parent_code": "53"
         }
       ]
-    },
-    "isError": false
+    }
   }
 }

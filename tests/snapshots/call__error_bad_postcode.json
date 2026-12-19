@@ -2,8 +2,8 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "Invalid arguments for agb_search_organisaties: postcode needs four digits, optionally followed by two letters, e.g. '9403' or '9403AA' (got '94')"
+        "text": "Invalid arguments for agb_search_organisaties: postcode needs four digits, optionally followed by two letters, e.g. '9403' or '9403AA' (got '94')",
+        "type": "text"
       }
     ],
     "isError": true

@@ -2,8 +2,8 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "Error executing tool agb_get_record: source_blocked: Vektis answered with its error page 'foutcode 606', which it serves to clients it has blocked for sending too many requests. Do not retry right away; wait a while (the block can last hours)."
+        "text": "Error executing tool agb_get_record: source_blocked: Vektis answered with its error page 'foutcode 606', which it serves to clients it has blocked for sending too many requests. Do not retry right away; wait a while (the block can last hours).",
+        "type": "text"
       }
     ],
     "isError": true

@@ -2,45 +2,79 @@
   "result": {
     "content": [
       {
-        "type": "text",
-        "text": "{\n  \"results\": [\n    {\n      \"record_type\": \"zorgverlener\",\n      \"naam\": \"A Testpersoon\",\n      \"agbcode\": \"01999001\",\n      \"adres\": \"\",\n      \"postcode\": \"\",\n      \"plaats\": \"\",\n      \"einddatum\": \"\",\n      \"source_url\": \"https://www.vektis.nl/agb-register/zorgverlener-01999001\"\n    },\n    {\n      \"record_type\": \"zorgverlener\",\n      \"naam\": \"B Testpersoon\",\n      \"agbcode\": \"01999002\",\n      \"adres\": \"\",\n      \"postcode\": \"\",\n      \"plaats\": \"\",\n      \"einddatum\": \"\",\n      \"source_url\": \"https://www.vektis.nl/agb-register/zorgverlener-01999002\"\n    }\n  ],\n  \"returned_count\": 2,\n  \"source_total\": 4,\n  \"ended_hidden\": 2,\n  \"applied_filters\": {\n    \"query\": \"01999\",\n    \"zorgsoort\": null,\n    \"kwalificaties\": null,\n    \"include_ended\": false\n  },\n  \"has_more\": false,\n  \"source_truncated\": false\n}"
+        "text_json": {
+          "applied_filters": {
+            "include_ended": false,
+            "kwalificaties": null,
+            "query": "01999",
+            "zorgsoort": null
+          },
+          "ended_hidden": 2,
+          "has_more": false,
+          "results": [
+            {
+              "adres": "",
+              "agbcode": "01999001",
+              "einddatum": "",
+              "naam": "A Testpersoon",
+              "plaats": "",
+              "postcode": "",
+              "record_type": "zorgverlener",
+              "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001"
+            },
+            {
+              "adres": "",
+              "agbcode": "01999002",
+              "einddatum": "",
+              "naam": "B Testpersoon",
+              "plaats": "",
+              "postcode": "",
+              "record_type": "zorgverlener",
+              "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999002"
+            }
+          ],
+          "returned_count": 2,
+          "source_total": 4,
+          "source_truncated": false
+        },
+        "type": "text"
       }
     ],
+    "isError": false,
     "structuredContent": {
+      "applied_filters": {
+        "include_ended": false,
+        "kwalificaties": null,
+        "query": "01999",
+        "zorgsoort": null
+      },
+      "ended_hidden": 2,
+      "has_more": false,
       "results": [
         {
-          "record_type": "zorgverlener",
-          "naam": "A Testpersoon",
-          "agbcode": "01999001",
           "adres": "",
-          "postcode": "",
-          "plaats": "",
+          "agbcode": "01999001",
           "einddatum": "",
+          "naam": "A Testpersoon",
+          "plaats": "",
+          "postcode": "",
+          "record_type": "zorgverlener",
           "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001"
         },
         {
-          "record_type": "zorgverlener",
-          "naam": "B Testpersoon",
-          "agbcode": "01999002",
           "adres": "",
-          "postcode": "",
-          "plaats": "",
+          "agbcode": "01999002",
           "einddatum": "",
+          "naam": "B Testpersoon",
+          "plaats": "",
+          "postcode": "",
+          "record_type": "zorgverlener",
           "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999002"
         }
       ],
       "returned_count": 2,
       "source_total": 4,
-      "ended_hidden": 2,
-      "applied_filters": {
-        "query": "01999",
-        "zorgsoort": null,
-        "kwalificaties": null,
-        "include_ended": false
-      },
-      "has_more": false,
       "source_truncated": false
-    },
-    "isError": false
+    }
   }
 }
