@@ -65,10 +65,10 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Literal
 from urllib.parse import urljoin
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from selectolax.lexbor import LexborNode as Node
@@ -131,10 +131,8 @@ _NL_DATE_RE = re.compile(r"^[0-9]{2}-[0-9]{2}-[0-9]{4}$")
 _KWALIFICATIE_TITLE_RE = re.compile(r"^(?P<naam>.*\S)\s+(?P<code>[0-9]{4})$")
 _PERIOD_LABELS = ("Start", "Einde")
 
-try:
-    _SOURCE_TZ = ZoneInfo("Europe/Amsterdam")
-except ZoneInfoNotFoundError:  # pragma: no cover - no tz database (Windows without tzdata)
-    _SOURCE_TZ = UTC
+# The `tzdata` dependency provides this zone on hosts without a tz database.
+_SOURCE_TZ = ZoneInfo("Europe/Amsterdam")
 
 
 # --- text helpers ----------------------------------------------------------
@@ -978,7 +976,7 @@ _RELATION_TABLES: dict[str, tuple[str, tuple[str, ...]]] = {
 
 #: An empty relation is a table captioned e.g. "Bij deze onderneming werken geen
 #: zorgverleners". Only that wording was seen live; any caption with "geen" and a
-#: relation noun is treated alike, as long as the table links to no records.
+#: relation noun is treated alike, as long as the table has no rows or record links.
 _EMPTY_CAPTION_RE = re.compile(r"\bgeen\b", re.IGNORECASE)
 _RELATION_NOUN_RE = re.compile(r"zorgverlener|vestiging|onderneming|relatie", re.IGNORECASE)
 _RECORD_LINK_MARKER = "/agb-register/"
@@ -986,6 +984,13 @@ _RECORD_LINK_MARKER = "/agb-register/"
 
 def _is_empty_relation_caption(caption: str) -> bool:
     return bool(_EMPTY_CAPTION_RE.search(caption) and _RELATION_NOUN_RE.search(caption))
+
+
+def _has_record_rows(table: Node) -> bool:
+    """Whether the table has a body row or a record link; a linkless row is still a relation."""
+    if any(_children(body, "tr") for body in _children(table, "tbody")):
+        return True
+    return any(_RECORD_LINK_MARKER in (link.attributes.get("href") or "") for link in table.css("a[href]"))
 
 
 def _relation_tables(tree: HTMLParser) -> list[tuple[str, tuple[str, ...], Node]]:
@@ -1006,7 +1011,7 @@ def _relation_tables(tree: HTMLParser) -> list[tuple[str, tuple[str, ...], Node]
                 table = caption.parent
                 if table is None or table.tag != "table":
                     raise ParseError("relation caption is not inside a table")
-                if any(_RECORD_LINK_MARKER in (link.attributes.get("href") or "") for link in table.css("a[href]")):
+                if _has_record_rows(table):
                     raise ParseError(f"empty-state relation table {caption_text!r} lists records")
                 empty_tables.add(table.mem_id)
                 continue

@@ -423,6 +423,50 @@ async def test_vektis_606_error_page_on_a_detail_page_is_blocked():
     assert len(source.requests) == 1
 
 
+async def test_results_page_echoing_foutcode_606_in_the_search_field_is_not_blocked():
+    """Only the heading counts, not the search term echoed in a form field."""
+    echoed = fixture("search_results_zorgverlener.html").replace(
+        'name="agbcode" value="Testpersoon"', 'name="agbcode" value="foutcode 606"'
+    )
+    assert 'value="foutcode 606"' in echoed
+    client, _, _ = build(happy(results=echoed))
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.html == echoed
+
+
+async def test_vektis_606_heading_split_across_lines_is_blocked():
+    blocked = fixture("blocked_606.html").replace("(foutcode 606)", "(foutcode\n        606)")
+    blocked = blocked.replace("de foutcode 606.", "de foutcode.")
+    assert "foutcode 606" not in blocked
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, html=blocked)
+
+    client, _, _ = build(handler)
+
+    with pytest.raises(SourceBlocked, match="foutcode 606"):
+        await client.fetch_record(RECORD_URL)
+
+
+async def test_vektis_606_page_with_a_mixed_case_content_type_is_blocked():
+    """Media types are case-insensitive."""
+    blocked = fixture("blocked_606.html")
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=blocked.encode(),
+            headers={"content-type": "Text/HTML; charset=utf-8"},
+        )
+
+    client, _, _ = build(handler)
+
+    with pytest.raises(SourceBlocked, match="foutcode 606"):
+        await client.fetch_record(RECORD_URL)
+
+
 async def test_redirect_back_to_the_form_is_treated_as_expiry_then_unavailable():
     def handler(request: httpx.Request, n: int) -> httpx.Response:
         if request.method == "GET" and str(request.url) == FORM_URL:
@@ -459,6 +503,21 @@ async def test_redirect_loop_beyond_the_bound_is_unavailable():
     # form GET + POST + exactly MAX_REDIRECTS followed hops, then it stops.
     assert len(source.requests) == 2 + MAX_REDIRECTS
     assert MAX_REDIRECTS == 3
+
+
+async def test_post_redirect_without_a_location_is_unavailable():
+    """A source fault, not a KeyError."""
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        if request.method == "GET" and str(request.url) == FORM_URL:
+            return httpx.Response(200, html=form_html())
+        return httpx.Response(302)
+
+    client, source, _ = build(handler)
+
+    with pytest.raises(SourceUnavailable, match="without a Location"):
+        await client.search(ZORGVERLENER)
+    assert source.trail == [("GET", FORM_URL), ("POST", RESULTS_URL)]
 
 
 @pytest.mark.parametrize(
@@ -532,6 +591,22 @@ async def test_429_retry_after_is_honoured_exactly():
 
     assert page.status_code == 200
     assert clock.sleeps == [2.0]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf"])
+async def test_non_finite_retry_after_falls_back_to_the_backoff(value: str):
+    """A NaN delay would crash the sleep; an infinite one would never end."""
+    client, _, clock = build(
+        failing_handler(status=429, failures=1, headers={"retry-after": value}),
+        settings=Settings(max_retries=1),
+        interval=0.0,
+    )
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.status_code == 200
+    assert len(clock.sleeps) == 1
+    assert 0.5 <= clock.sleeps[0] <= 0.625
 
 
 async def test_backoff_doubles_and_then_exhausts():

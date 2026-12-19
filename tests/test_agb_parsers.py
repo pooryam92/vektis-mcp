@@ -668,6 +668,27 @@ def test_record_empty_state_caption_over_a_table_with_records_is_a_parse_error()
         parse_record(html_page(html, url=page.url), identity, ["relaties"])
 
 
+def test_record_empty_state_caption_over_a_row_without_links_is_a_parse_error() -> None:
+    """A plain-text row is still a relation, so the caption must not hide it."""
+    identity = RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk")
+    html = """<html><body><div class="container">
+      <h2 class="h3 mb-0">Relaties</h2>
+      <table class="card-table table"><caption class="visually-hidden">{caption}</caption>
+        <thead><tr><th>Naam</th><th>Rol</th><th>AGB-code</th><th>Start</th><th>Einde</th></tr></thead>
+        <tbody class="card-table__body">
+          <tr><td>A. Testpersoon</td><td>Eigenaar</td><td>01999001</td><td>01-01-2020</td><td></td></tr>
+        </tbody></table>
+    </div></body></html>"""
+    populated = html.format(caption="Bij deze onderneming werken de volgende zorgverleners")
+    relaties = parse_record(html_page(populated), identity, ["relaties"]).relaties
+    assert relaties is not None
+    assert [r.agbcode for r in relaties.zorgverleners] == ["01999001"]
+
+    contradictory = html.format(caption="Bij deze onderneming werken geen zorgverleners")
+    with pytest.raises(ParseError, match="section 'relaties'.*lists records"):
+        parse_record(html_page(contradictory), identity, ["relaties"])
+
+
 def test_record_parse_error_names_the_failing_section() -> None:
     page, identity = identity_of("record_onderneming.html")
     html = page.html.replace("Bij deze onderneming werken de volgende zorgverleners", "New relation caption")

@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import random
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime
@@ -80,8 +81,9 @@ CHALLENGE_MARKERS = (
     "__cf_chl_",
     "checking if the site connection is secure",
 )
-#: Vektis's own block page, served with HTTP 200 to an IP it has blocked.
-VEKTIS_BLOCK_MARKERS = ("foutcode 606",)
+#: Heading of Vektis's block page (HTTP 200 to a blocked IP). Only the heading
+#: counts: results pages echo the search term in a form field.
+VEKTIS_BLOCK_HEADING_MARKER = "foutcode 606"
 
 
 #: MCP search side -> the source's ``zorgpartijtype`` radio value.
@@ -263,8 +265,9 @@ class AgbClient:
                 data=self.search_fields(criteria, token),
                 referer=FORM_URL,
             )
-            if posted.is_redirect:
-                location = _bare(urljoin(str(posted.request.url), posted.headers["location"]))
+            raw_location = posted.headers.get("location") if posted.is_redirect else None
+            if raw_location:
+                location = _bare(urljoin(str(posted.request.url), raw_location))
                 if location == FORM_URL:
                     # Spend no request on it: the form is where a session that
                     # never received our query gets sent.
@@ -514,13 +517,26 @@ class AgbClient:
     def _challenge_marker(cls, response: httpx.Response) -> bool:
         return cls._html_contains_any(response, CHALLENGE_MARKERS)
 
-    @classmethod
-    def _vektis_block_marker(cls, response: httpx.Response) -> bool:
-        return cls._html_contains_any(response, VEKTIS_BLOCK_MARKERS)
+    @staticmethod
+    def _vektis_block_marker(response: httpx.Response) -> bool:
+        if "html" not in response.headers.get("content-type", "text/html").lower():
+            return False
+        try:
+            body = response.text
+        except (UnicodeDecodeError, httpx.ResponseNotRead):  # pragma: no cover
+            return False
+        lowered = body.lower()
+        # Cheap pre-check; the words are checked apart as the heading may wrap.
+        if "foutcode" not in lowered or "606" not in lowered:
+            return False
+        return any(
+            VEKTIS_BLOCK_HEADING_MARKER in " ".join(heading.text().lower().split())
+            for heading in HTMLParser(body).css("h1")
+        )
 
     @staticmethod
     def _html_contains_any(response: httpx.Response, markers: tuple[str, ...]) -> bool:
-        if "html" not in response.headers.get("content-type", "text/html"):
+        if "html" not in response.headers.get("content-type", "text/html").lower():
             return False
         try:
             body = response.text.lower()
@@ -539,6 +555,8 @@ class AgbClient:
             # Only the delta-seconds form is honoured; an HTTP-date falls back
             # to the normal backoff ladder.
             return None
+        if not math.isfinite(seconds):
+            return None  # "nan" and "inf" parse, but no sleep can honour them
         return max(seconds, 0.0)
 
     # -- helpers -------------------------------------------------------------
