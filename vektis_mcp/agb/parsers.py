@@ -102,9 +102,11 @@ __all__ = [
     "classify_record_page",
     "decode_vestiging_slug",
     "encode_vestiging_slug",
+    "has_ended",
     "parse_record",
     "parse_record_identity",
     "parse_search",
+    "source_date",
 ]
 
 DEFAULT_SECTIONS: tuple[RecordSection, ...] = ("basisregistratie", "kwalificaties")
@@ -697,7 +699,7 @@ def parse_record(
             elif section == "erkenningen":
                 parsed[section] = _parse_erkenningen(containers["erkenningen"])
             elif section == "relaties":
-                parsed[section] = _parse_relaties(relation_tables, _source_date(page.fetched_at))
+                parsed[section] = _parse_relaties(relation_tables, source_date(page.fetched_at))
 
     return Record(
         record_type=identity.record_type,
@@ -716,9 +718,19 @@ def parse_record(
     )
 
 
-def _source_date(moment: datetime) -> date:
+def source_date(moment: datetime) -> date:
     """The calendar date in the Netherlands, where the register's dates apply."""
     return moment.astimezone(_SOURCE_TZ).date()
+
+
+def has_ended(einde: str, as_of: date) -> bool:
+    """Whether an ISO end date has passed on `as_of`.
+
+    The register's end date is the last day a registration or relation holds: a
+    successor starts the day after (einde 28-02, next start 01-03). So it has
+    ended only once that day is over, and a future end date is still active.
+    """
+    return bool(einde) and einde < as_of.isoformat()
 
 
 @contextmanager
@@ -1077,18 +1089,27 @@ def _parse_relaties(tables: list[tuple[str, tuple[str, ...], Node]], as_of: date
             parents.extend(rows)
         else:
             getattr(relaties, field).extend(rows)
-    relaties.onderneming = _current_parent(parents)
+    relaties.onderneming = _current_parent(parents, as_of)
     return relaties
 
 
-def _current_parent(parents: list[Relatie]) -> Relatie | None:
-    """The one current parent onderneming; with none current, the latest to end."""
-    current = [parent for parent in parents if not parent.beeindigd]
-    if len(current) > 1:
-        raise ParseError(f"vestiging lists {len(current)} current parent ondernemingen")
-    if current:
-        return current[0]
-    return max(parents, key=lambda parent: parent.einde, default=None)
+def _current_parent(parents: list[Relatie], as_of: date) -> Relatie | None:
+    """The parent onderneming in effect on `as_of`.
+
+    A transfer can be announced ahead: the old parent then has a future einde and
+    the new one a future start, and only the old one is in effect yet. Of several
+    in effect, the latest to start wins. With none in effect, the latest to end,
+    else the first to start.
+    """
+    today = as_of.isoformat()
+    started = [parent for parent in parents if not parent.start or parent.start <= today]
+    in_effect = [parent for parent in started if not parent.beeindigd]
+    if in_effect:
+        return max(in_effect, key=lambda parent: parent.start)
+    ended = [parent for parent in parents if parent.beeindigd]
+    if ended:
+        return max(ended, key=lambda parent: parent.einde)
+    return min(parents, key=lambda parent: parent.start, default=None)
 
 
 def _parse_relation_row(row: Node, columns: tuple[str, ...], as_of: date) -> Relatie:
@@ -1117,5 +1138,5 @@ def _parse_relation_row(row: Node, columns: tuple[str, ...], as_of: date) -> Rel
         adres=", ".join(_lines(values["adres"])) if "adres" in values else "",
         start=_iso_date(_text(values["start"]), what="relation start date"),
         einde=einde,
-        beeindigd=bool(einde) and einde <= as_of.isoformat(),
+        beeindigd=has_ended(einde, as_of),
     )

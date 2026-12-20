@@ -271,6 +271,28 @@ async def test_search_organisaties_accepts_location_filters() -> None:
     assert response.applied_filters.plaats == "Teststad"
 
 
+async def test_pasted_invisible_characters_pass_the_schema_patterns() -> None:
+    """A zero-width space or BOM copied along with a code is dropped before the pattern check."""
+    html = fixture("search_results_organisatie.html")
+    async with connected(searching(html)) as client:
+        search = await call(
+            client, "agb_search_organisaties", {"postcode": "\ufeff1234\u200bAB", "kvknummer": "1234\u200b5678"}
+        )
+        lookup = await call(client, "agb_lookup_codes", {"entity_kind": "zorgverlener", "zorgsoort": "0\u200b1"})
+    pages = {f"{RECORD_BASE}zorgverlener-{ZV_CODE}": (200, RECORD_ZORGVERLENER)}
+    async with connected(records(pages)) as client:
+        record = await call(
+            client, "agb_get_record", {"agbcode": f"{ZV_CODE[:4]}\u200b{ZV_CODE[4:]}", "record_type": "zorgverlener"}
+        )
+
+    assert search.is_error is False, text_of(search)
+    filters = OrganisatieSearchResponse.model_validate(search.structured_content).applied_filters
+    assert (filters.postcode, filters.kvknummer) == ("1234AB", "12345678")
+    assert lookup.is_error is False, text_of(lookup)
+    assert record.is_error is False, text_of(record)
+    assert record.structured_content["record"]["agbcode"] == ZV_CODE
+
+
 async def test_search_organisaties_without_a_criterion_is_a_tool_error() -> None:
     async with connected() as client:
         result = await call(client, "agb_search_organisaties", {})

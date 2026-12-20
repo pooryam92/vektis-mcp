@@ -13,20 +13,20 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
-from typing import Any
+from typing import Annotated, Any
 
 import httpx
 from fastmcp import Context, FastMCP
 from fastmcp.exceptions import ResourceError, ToolError, ValidationError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from . import codes
 from .agb.client import AgbClient
 from .agb.errors import InvalidInput, ParseError, SourceBlocked, SourceUnavailable
 from .agb.pacing import Pacer
-from .agb.service import AgbService, build_search_criteria
+from .agb.service import AgbService, build_search_criteria, drop_format_chars
 from .codes import (
     ZORGSOORT_ORGANISATIE_DESC,
     ZORGSOORT_ZORGVERLENER_DESC,
@@ -145,6 +145,20 @@ class PlainValidationErrors(Middleware):
             raise
 
 
+def _visible(value: object) -> object:
+    """Strip pasted invisible characters before a schema pattern sees the value."""
+    return drop_format_chars(value) if isinstance(value, str) else value
+
+
+#: Patterned strings, checked only after zero-width spaces, BOMs and other
+#: invisible format characters are dropped. The pattern sits inside the type,
+#: ahead of the validator, so it stays in the published JSON schema.
+PostcodeStr = Annotated[str, Field(pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$"), BeforeValidator(_visible)]
+KvknummerStr = Annotated[str, Field(pattern=r"^[0-9]{1,12}$"), BeforeValidator(_visible)]
+AgbcodeStr = Annotated[str, Field(pattern=r"^[0-9]{8}$"), BeforeValidator(_visible)]
+ZorgsoortCodeStr = Annotated[str, Field(pattern=r"^[0-9]{2}$"), BeforeValidator(_visible)]
+
+
 _LIVE_TOOL = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": True}
 _OFFLINE_TOOL = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}
 
@@ -205,7 +219,7 @@ async def agb_search_zorgverleners(
     ),
     include_ended: bool = Field(
         False,
-        description="Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden.",
+        description="Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
     ),
     limit: int = Field(25, ge=1, le=500, description="Maximum results to return, 1 to 500. There is no offset."),
 ) -> SearchResponse:
@@ -241,19 +255,17 @@ async def agb_search_organisaties(
         None,
         description="City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results. Vektis rejects apostrophes, hyphens and accents, and stores official names: search 'Hertogenbosch' for 's-Hertogenbosch, 'Leur' for Etten-Leur, 'Gravenhage' for Den Haag.",
     ),
-    postcode: str | None = Field(
+    postcode: PostcodeStr | None = Field(
         None,
         description="Postcode prefix: four digits, optionally followed by two letters, e.g. '9403' or '9403AA'.",
-        pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$",
     ),
-    kvknummer: str | None = Field(
+    kvknummer: KvknummerStr | None = Field(
         None,
         description="KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'. Substring match.",
-        pattern=r"^[0-9]{1,12}$",
     ),
     include_ended: bool = Field(
         False,
-        description="Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden.",
+        description="Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
     ),
     limit: int = Field(25, ge=1, le=500, description="Maximum results to return, 1 to 500. There is no offset."),
 ) -> OrganisatieSearchResponse:
@@ -282,9 +294,7 @@ async def agb_search_organisaties(
 @mcp.tool(title="Get AGB record", annotations=_LIVE_TOOL)
 async def agb_get_record(
     ctx: Context,
-    agbcode: str = Field(
-        description="Eight-digit AGB-code, leading zeros included, e.g. '01000451'.", pattern=r"^[0-9]{8}$"
-    ),
+    agbcode: AgbcodeStr = Field(description="Eight-digit AGB-code, leading zeros included, e.g. '01000451'."),
     record_type: RecordType | None = Field(
         None,
         description="zorgverlener (person), onderneming (business) or vestiging (location). "
@@ -321,7 +331,7 @@ async def agb_get_record(
 @mcp.tool(title="Look up filter codes", annotations=_OFFLINE_TOOL)
 def agb_lookup_codes(
     entity_kind: Side = Field(description="zorgverlener for people or organisatie for businesses and locations."),
-    zorgsoort: str | None = Field(None, description="Optional two-digit parent zorgsoort code.", pattern=r"^[0-9]{2}$"),
+    zorgsoort: ZorgsoortCodeStr | None = Field(None, description="Optional two-digit parent zorgsoort code."),
     query: str | None = Field(
         None,
         description="Optional code or label substring, matched case-insensitively. Return all matches; never guess an ambiguous label.",

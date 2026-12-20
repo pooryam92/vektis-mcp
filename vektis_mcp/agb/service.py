@@ -43,9 +43,11 @@ from .parsers import (
     DEFAULT_SECTIONS,
     classify_record_page,
     encode_vestiging_slug,
+    has_ended,
     parse_record,
     parse_record_identity,
     parse_search,
+    source_date,
 )
 from .slugs import RECORD_TYPES
 from .types import ParsedSearchPage, RecordIdentity, SearchCriteria, SourcePage
@@ -65,13 +67,17 @@ _ORGANISATIE_ONLY = ("plaats", "postcode", "kvknummer")
 # --- input normalization ----------------------------------------------------
 
 
+def drop_format_chars(value: str) -> str:
+    """Drop invisible format characters (zero-width space, BOM, word joiner, ...)."""
+    return "".join(char for char in value if unicodedata.category(char) != "Cf")
+
+
 def _clean(value: str | None) -> str | None:
-    """Drop invisible format characters (zero-width space, BOM, word joiner, ...)
-    and trim whitespace; an empty or blank string is no criterion."""
+    """Drop invisible format characters and trim whitespace; an empty or blank
+    string is no criterion."""
     if value is None:
         return None
-    visible = "".join(char for char in value if unicodedata.category(char) != "Cf")
-    return visible.strip() or None
+    return drop_format_chars(value).strip() or None
 
 
 def _clean_postcode(value: str | None) -> str | None:
@@ -170,7 +176,9 @@ class AgbService:
         self._check_completeness(parsed)
 
         deduped = _dedupe_rows(parsed.rows)
-        matching = [row for row in deduped if criteria.include_ended or not row.einddatum]
+        # A future einddatum is announced, not yet in effect: such a row is still active.
+        as_of = source_date(page.fetched_at)
+        matching = [row for row in deduped if criteria.include_ended or not has_ended(row.einddatum, as_of)]
         results = matching[:limit]
 
         response_type = OrganisatieSearchResponse if criteria.side == "organisatie" else SearchResponse

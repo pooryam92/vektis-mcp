@@ -33,7 +33,9 @@ class SearchResult(BaseModel):
     adres: str = ""
     postcode: str = ""
     plaats: str = ""
-    einddatum: str = Field("", description="ISO date when deregistered, else empty")
+    einddatum: str = Field(
+        "", description="ISO date of the last registered day, else empty; a future date is announced, not yet ended"
+    )
     source_url: str
 
 
@@ -65,7 +67,7 @@ class SearchResponse(BaseModel):
     ended_hidden: int = Field(
         0,
         ge=0,
-        description="Rows the source returned that were dropped because they have an einddatum and include_ended is false. Retry with include_ended=true to see them.",
+        description="Rows the source returned that were dropped because their einddatum has passed and include_ended is false. Retry with include_ended=true to see them.",
     )
     applied_filters: AppliedFilters
     has_more: bool = Field(description="More matching rows are known to exist beyond the returned limit.")
@@ -132,7 +134,7 @@ class Relatie(Period):
     )
     beeindigd: bool = Field(
         False,
-        description="True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+        description="True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
     )
 
 
@@ -141,7 +143,10 @@ class Relaties(BaseModel):
     zorgverleners: list[Relatie] = []
     ondernemingen: list[Relatie] = []
     arbeidsrelaties: list[Relatie] = []
-    onderneming: Relatie | None = Field(None, description="For a vestiging: the onderneming it belongs to")
+    onderneming: Relatie | None = Field(
+        None,
+        description="For a vestiging: the onderneming it belongs to on the retrieval date (an announced successor is listed only once it starts)",
+    )
 
 
 class Record(BaseModel):

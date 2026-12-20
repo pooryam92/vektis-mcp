@@ -132,7 +132,7 @@ All optional, set as environment variables (the `env` block of a client config).
 | --- | --- | --- |
 | `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, per process |
 | `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
-| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout plus twice the interval (a search is three paced requests) |
+| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout plus twice the interval (a search is at least three paced requests) |
 | `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
 | `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis; printable ASCII only |
 
@@ -171,8 +171,9 @@ and never contain tool arguments.
   's-Hertogenbosch, "Leur" for Etten-Leur, "Gravenhage" for Den Haag (which
   finds nothing). A rejection is an input error quoting Vektis's own message.
 - Ended registrations are left out of search results unless `include_ended` is
-  true; `ended_hidden` counts the ones dropped.
-- A search is three live requests (form, POST, redirect) and a record lookup
+  true; `ended_hidden` counts the ones dropped. An `einddatum` is the last
+  registered day, so a row whose einddatum is today or later is still shown.
+- A search is at least three live requests (form, POST, redirect) and a record lookup
   one; `agb_get_record` without `record_type` probes up to four URLs. A search
   the source sends back to its form costs one more request to read why; retries
   and at most one session restart can add more; `agb_lookup_codes` and the codes

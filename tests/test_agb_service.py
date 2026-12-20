@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -82,13 +83,13 @@ class Source:
         return [str(r.url) for r in self.requests]
 
 
-def build(handler, *, settings: Settings | None = None) -> tuple[AgbService, Source, FakeTime]:
+def build(handler, *, settings: Settings | None = None, now=None) -> tuple[AgbService, Source, FakeTime]:
     """A service over the real client, a mock transport and a zero-wait pacer."""
     source = Source(handler)
     clock = FakeTime()
     # interval 0 keeps the pacing path exercised without any waiting.
     pacer = Pacer(0.0, clock=clock.clock, sleep=clock.sleep)
-    client = AgbClient(settings or Settings(), pacer, transport=httpx.MockTransport(source))
+    client = AgbClient(settings or Settings(), pacer, transport=httpx.MockTransport(source), now=now)
     return AgbService(client), source, clock
 
 
@@ -339,6 +340,29 @@ async def test_search_reports_ended_rows_it_hid() -> None:
     assert (hidden.results, hidden.source_total, hidden.ended_hidden) == ([], 2, 2)
     assert [r.agbcode for r in shown.results] == ["01999009", "01999010"]
     assert shown.ended_hidden == 0
+
+
+async def test_search_keeps_rows_whose_einddatum_has_not_passed() -> None:
+    """einddatum is the last registered day: on it, or before it, the row is active."""
+    # The fixture's ended rows end on 2024-03-04 and 2024-12-31.
+    on_last_day = datetime(2024, 3, 4, 12, 0, tzinfo=UTC)
+    service, _, _ = build(searching(RESULTS_ZORGVERLENER), now=lambda: on_last_day)
+
+    response = await service.search(build_search_criteria("zorgverlener", query="01999"), limit=25)
+
+    assert [r.agbcode for r in response.results] == ["01999001", "01999002", "01999009", "01999010"]
+    assert response.ended_hidden == 0
+
+
+async def test_search_hides_a_row_from_the_dutch_day_after_its_einddatum() -> None:
+    # 23:30 UTC on 4 March is already 5 March in the Netherlands.
+    dutch_next_day = datetime(2024, 3, 4, 23, 30, tzinfo=UTC)
+    service, _, _ = build(searching(RESULTS_ZORGVERLENER), now=lambda: dutch_next_day)
+
+    response = await service.search(build_search_criteria("zorgverlener", query="01999"), limit=25)
+
+    assert [r.agbcode for r in response.results] == ["01999001", "01999002", "01999010"]
+    assert response.ended_hidden == 1
 
 
 async def test_search_include_ended_keeps_every_row() -> None:

@@ -757,17 +757,25 @@ def test_relation_ended_flag_follows_einde_and_the_fetch_date() -> None:
     assert [(r.einde, r.beeindigd) for r in later.ondernemingen] == [("2030-12-31", False)]
 
 
-def test_relation_ended_flag_uses_the_dutch_calendar_date() -> None:
-    """23:30 UTC on 30 December is already 31 December in the Netherlands."""
-    page, identity = identity_of("record_onderneming_empty_relation.html")
-    late = SourcePage(
-        html=page.html,
-        url=page.url,
-        status_code=200,
-        fetched_at=datetime(2024, 12, 30, 23, 30, tzinfo=UTC),
-    )
+def fetched(page: SourcePage, moment: datetime) -> SourcePage:
+    return SourcePage(html=page.html, url=page.url, status_code=200, fetched_at=moment)
 
-    relaties = parse_record(late, identity, ["relaties"]).relaties
+
+def test_relation_is_not_ended_on_its_last_day() -> None:
+    """einde is the last day a relation holds, so on that day it still holds."""
+    page, identity = identity_of("record_onderneming_empty_relation.html")
+
+    relaties = parse_record(fetched(page, datetime(2024, 12, 31, 12, 0, tzinfo=UTC)), identity, ["relaties"]).relaties
+
+    assert relaties is not None
+    assert [(r.einde, r.beeindigd) for r in relaties.ondernemingen] == [("2024-12-31", False)]
+
+
+def test_relation_ended_flag_uses_the_dutch_calendar_date() -> None:
+    """23:30 UTC on 31 December is already 1 January in the Netherlands."""
+    page, identity = identity_of("record_onderneming_empty_relation.html")
+
+    relaties = parse_record(fetched(page, datetime(2024, 12, 31, 23, 30, tzinfo=UTC)), identity, ["relaties"]).relaties
 
     assert relaties is not None
     assert [(r.einde, r.beeindigd) for r in relaties.ondernemingen] == [("2024-12-31", True)]
@@ -821,11 +829,43 @@ def test_record_vestiging_parent_is_the_current_row_not_an_ended_one() -> None:
     assert (relaties.onderneming.agbcode, relaties.onderneming.beeindigd) == ("01999100", False)
 
 
-def test_record_vestiging_with_two_current_parents_is_a_parse_error() -> None:
+def test_record_vestiging_with_two_parents_in_effect_takes_the_latest_to_start() -> None:
     page, identity = with_parent_rows(parent_row("01999101", "Andere B.V.", "01-01-2020", "-"))
 
-    with pytest.raises(ParseError, match="relaties.*2 current parent ondernemingen"):
-        parse_record(page, identity, ["relaties"])
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None and relaties.onderneming is not None
+    assert relaties.onderneming.agbcode == "01999101"
+
+
+def test_record_vestiging_announced_transfer_keeps_the_parent_in_effect() -> None:
+    """The old parent has a future einde, the new one a future start: only the old holds yet."""
+    page, identity = with_parent_rows(
+        parent_row("01999101", "Oude Eigenaar B.V.", "01-01-1980", "28-02-2027"),
+        parent_row("01999102", "Nieuwe Eigenaar B.V.", "01-03-2027", "-"),
+        keep_current=False,
+    )
+
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None and relaties.onderneming is not None
+    assert (relaties.onderneming.agbcode, relaties.onderneming.beeindigd) == ("01999101", False)
+    # Once the hand-over date passes, the successor is the parent.
+    later = parse_record(fetched(page, datetime(2027, 3, 1, 12, 0, tzinfo=UTC)), identity, ["relaties"]).relaties
+    assert later is not None and later.onderneming is not None
+    assert later.onderneming.agbcode == "01999102"
+
+
+def test_record_vestiging_with_only_an_announced_parent_reports_it() -> None:
+    page, identity = with_parent_rows(
+        parent_row("01999102", "Nieuwe Eigenaar B.V.", "01-03-2027", "-"),
+        keep_current=False,
+    )
+
+    relaties = parse_record(page, identity, ["relaties"]).relaties
+
+    assert relaties is not None and relaties.onderneming is not None
+    assert relaties.onderneming.agbcode == "01999102"
 
 
 def test_record_vestiging_with_only_ended_parents_keeps_the_latest() -> None:

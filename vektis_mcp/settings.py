@@ -59,7 +59,9 @@ class Settings:
             raise ValueError(f"{DEADLINE_VAR} must be greater than 0, got {self.tool_deadline_seconds}")
         if self.request_interval_seconds < 0:
             raise ValueError(f"{INTERVAL_VAR} must not be negative, got {self.request_interval_seconds}")
-        # A search is three paced requests: two intervals, then the last request's timeout.
+        # The floor is one search's minimum: three paced requests (form, POST,
+        # results), so two intervals and the last timeout. Redirects, a form
+        # bounce check, retries and a session restart add more, within the deadline.
         needed = self.http_timeout_seconds + 2 * self.request_interval_seconds
         if self.tool_deadline_seconds < needed:
             raise ValueError(

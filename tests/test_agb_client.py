@@ -572,6 +572,40 @@ async def test_source_side_validation_names_the_tool_argument_for_agbcode():
         await client.search(ORGANISATIE)
 
 
+async def test_source_side_validation_of_a_code_field_gets_a_code_hint():
+    flagged = INVALID_FORM_HTML.replace('class="form-control  is-invalid "', 'class="form-control "', 1).replace(
+        'class="form-control "\n                                    id="frmInputKvknummer"',
+        'class="form-control is-invalid"\n                                    id="frmInputKvknummer"',
+        1,
+    )
+    # Only kvknummer is flagged now; plaats lost its is-invalid class.
+    assert 'is-invalid "' not in flagged and 'class="form-control is-invalid"' in flagged
+    client, _, _ = build(rejecting_handler(flagged))
+
+    with pytest.raises(InvalidInput) as caught:
+        await client.search(SearchCriteria(side="organisatie", kvknummer="12345678"))
+
+    message = str(caught.value)
+    assert message.startswith("Vektis rejected kvknummer")
+    assert "agb_lookup_codes" in message
+    assert "spelling" not in message and "Hertogenbosch" not in message
+
+
+async def test_source_side_validation_of_several_fields_joins_their_hints():
+    flagged = INVALID_FORM_HTML.replace(
+        'class="form-control "\n                                    id="frmInputKvknummer"',
+        'class="form-control is-invalid"\n                                    id="frmInputKvknummer"',
+        1,
+    )
+    client, _, _ = build(rejecting_handler(flagged))
+
+    with pytest.raises(InvalidInput) as caught:
+        await client.search(SearchCriteria(side="organisatie", plaats="Damwâld", kvknummer="12345678"))
+
+    message = str(caught.value)
+    assert "Hertogenbosch" in message and "agb_lookup_codes" in message
+
+
 # -- redirects ---------------------------------------------------------------
 
 

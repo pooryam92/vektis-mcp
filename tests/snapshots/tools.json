@@ -18,7 +18,7 @@
           "properties": {
             "include_ended": {
               "default": false,
-              "description": "Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden.",
+              "description": "Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
               "type": "boolean"
             },
             "kwalificaties": {
@@ -145,7 +145,7 @@
             },
             "ended_hidden": {
               "default": 0,
-              "description": "Rows the source returned that were dropped because they have an einddatum and include_ended is false. Retry with include_ended=true to see them.",
+              "description": "Rows the source returned that were dropped because their einddatum has passed and include_ended is false. Retry with include_ended=true to see them.",
               "minimum": 0,
               "type": "integer"
             },
@@ -167,7 +167,7 @@
                   },
                   "einddatum": {
                     "default": "",
-                    "description": "ISO date when deregistered, else empty",
+                    "description": "ISO date of the last registered day, else empty; a future date is announced, not yet ended",
                     "type": "string"
                   },
                   "naam": {
@@ -255,7 +255,7 @@
           "properties": {
             "include_ended": {
               "default": false,
-              "description": "Keep records that have an einddatum. When false, ended matches are dropped and counted in ended_hidden.",
+              "description": "Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
               "type": "boolean"
             },
             "kvknummer": {
@@ -504,7 +504,7 @@
             },
             "ended_hidden": {
               "default": 0,
-              "description": "Rows the source returned that were dropped because they have an einddatum and include_ended is false. Retry with include_ended=true to see them.",
+              "description": "Rows the source returned that were dropped because their einddatum has passed and include_ended is false. Retry with include_ended=true to see them.",
               "minimum": 0,
               "type": "integer"
             },
@@ -526,7 +526,7 @@
                   },
                   "einddatum": {
                     "default": "",
-                    "description": "ISO date when deregistered, else empty",
+                    "description": "ISO date of the last registered day, else empty; a future date is announced, not yet ended",
                     "type": "string"
                   },
                   "naam": {
@@ -680,7 +680,7 @@
                   },
                   "einddatum": {
                     "default": "",
-                    "description": "ISO date when deregistered, else empty",
+                    "description": "ISO date of the last registered day, else empty; a future date is announced, not yet ended",
                     "type": "string"
                   },
                   "naam": {
@@ -928,7 +928,7 @@
                                   },
                                   "beeindigd": {
                                     "default": false,
-                                    "description": "True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
                                     "type": "boolean"
                                   },
                                   "einde": {
@@ -970,7 +970,7 @@
                                     },
                                     "beeindigd": {
                                       "default": false,
-                                      "description": "True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+                                      "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
                                       "type": "boolean"
                                     },
                                     "einde": {
@@ -1000,7 +1000,7 @@
                                 }
                               ],
                               "default": null,
-                              "description": "For a vestiging: the onderneming it belongs to"
+                              "description": "For a vestiging: the onderneming it belongs to on the retrieval date (an announced successor is listed only once it starts)"
                             },
                             "ondernemingen": {
                               "default": [],
@@ -1017,7 +1017,7 @@
                                   },
                                   "beeindigd": {
                                     "default": false,
-                                    "description": "True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
                                     "type": "boolean"
                                   },
                                   "einde": {
@@ -1059,7 +1059,7 @@
                                   },
                                   "beeindigd": {
                                     "default": false,
-                                    "description": "True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
                                     "type": "boolean"
                                   },
                                   "einde": {
@@ -1101,7 +1101,7 @@
                                   },
                                   "beeindigd": {
                                     "default": false,
-                                    "description": "True when einde is on or before the (Dutch) date it was retrieved. Ended relations are listed alongside active ones.",
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
                                     "type": "boolean"
                                   },
                                   "einde": {

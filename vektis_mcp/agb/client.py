@@ -97,6 +97,12 @@ REJECTED_PLAATS_HINT = (
     "for Etten-Leur."
 )
 REJECTED_VALUE_HINT = "Retry with a simpler spelling, without accents or punctuation."
+REJECTED_CODE_HINT = (
+    "Check the code: agb_lookup_codes lists valid zorgsoort and kwalificatie codes, "
+    "postcode is four digits and two optional letters, kvknummer up to 12 digits."
+)
+#: Rejected argument -> the hint for it; any other argument is a code field.
+REJECTION_HINTS = {"plaats": REJECTED_PLAATS_HINT, "query": REJECTED_VALUE_HINT}
 
 #: MCP search side -> the source's ``zorgpartijtype`` radio value.
 ZORGPARTIJTYPE = {
@@ -397,8 +403,8 @@ class AgbClient:
             return
         # The feedback is quoted as the source wrote it; the value itself is never echoed.
         details = "; ".join(f"{arg}: '{text}'" if text else f"{arg}." for arg, text in rejected.items())
-        hint = REJECTED_PLAATS_HINT if "plaats" in rejected else REJECTED_VALUE_HINT
-        raise InvalidInput(f"Vektis rejected {details} {hint}")
+        hints = dict.fromkeys(REJECTION_HINTS.get(arg, REJECTED_CODE_HINT) for arg in rejected)
+        raise InvalidInput(f"Vektis rejected {details} {' '.join(hints)}")
 
     @staticmethod
     def _extract_token(html: str) -> str:

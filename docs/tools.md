@@ -81,7 +81,7 @@ Both search tools return the same shape:
 | `results` | Candidates, not confirmed identities. Each has `record_type`, `naam`, `agbcode`, `adres`, `postcode`, `plaats`, `einddatum` and `source_url`. Names of individuals are initials only. |
 | `returned_count` | Rows returned after local filtering and the limit |
 | `source_total` | The source's own match count before local filtering. `0` for its "geen resultaten" page, null when the page had no count. |
-| `ended_hidden` | Rows dropped because they have an `einddatum` and `include_ended` is false. `results: []` with `ended_hidden: 1` means the only match has ended. With `source_truncated`, it counts only the rendered rows. |
+| `ended_hidden` | Rows dropped because their `einddatum` has passed (it is the last registered day, so a future or today's date is still active) and `include_ended` is false. `results: []` with `ended_hidden: 1` means the only match has ended. With `source_truncated`, it counts only the rendered rows. |
 | `applied_filters` | The normalized inputs that were actually sent. Only organisation search has `plaats`, `postcode` and `kvknummer`. |
 | `has_more` | More matching rows were seen and dropped at `limit` |
 | `source_truncated` | The source's 500-row render cap hid matches that were never seen. Narrow the search. |
@@ -124,10 +124,12 @@ from one page, so asking for more costs no extra requests.
 
 Each relation has `naam`, `agbcode`, `rol`, `adres` (only on an onderneming's
 vestigingen, as `straat, postcode plaats`), `start`, `einde` and `beeindigd`
-(true when `einde` is on or before the date of retrieval). Ended relations are
-listed too. A relation with no entries is an empty list. A vestiging's
-`onderneming` is its one current parent; if every parent has ended it is the
-one that ended last, and two current parents are a `parse_error`.
+(true when `einde` is before the Dutch date of retrieval: `einde` is the last
+day a relation holds). Ended relations are listed too. A relation with no
+entries is an empty list. A vestiging's `onderneming` is the parent in effect on
+the retrieval date: an announced successor (a future `start`) counts only once
+it starts, and of several in effect the latest to start wins. If every parent
+has ended it is the one that ended last.
 
 A found record always carries `record_type`, `agbcode`, `naam`, `status`
 (`start`, `einde`, `beeindigd`), `source_url`, a timezone-aware `retrieved_at`,
