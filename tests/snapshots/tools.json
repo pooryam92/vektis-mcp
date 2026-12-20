@@ -303,7 +303,7 @@
                 }
               ],
               "default": null,
-              "description": "City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results."
+              "description": "City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results. Vektis rejects apostrophes, hyphens and accents, and stores official names: search 'Hertogenbosch' for 's-Hertogenbosch, 'Leur' for Etten-Leur, 'Gravenhage' for Den Haag."
             },
             "postcode": {
               "anyOf": [

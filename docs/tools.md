@@ -28,8 +28,8 @@ prefix.
   for zorgverlener: 9999.` That includes a value Vektis's own form validation
   rejects: `Vektis rejected plaats: 'Het veld plaats bevat een ongeldig
   formaat.'` followed by a hint. It names the argument and quotes the source,
-  never the value. The register rejects apostrophes and accented letters in
-  `plaats`; search part of the name instead ("Hertogenbosch").
+  never the value. The register rejects apostrophes, hyphens and accented
+  letters in `plaats`; search part of the name instead ("Hertogenbosch").
 - **Source failures** are prefixed so a client can tell them apart without
   parsing prose:
 

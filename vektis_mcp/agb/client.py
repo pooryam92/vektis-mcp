@@ -92,8 +92,9 @@ VEKTIS_BLOCK_HEADING_MARKER = "foutcode 606"
 #: Source form field -> the tool argument it carries.
 FORM_FIELD_ARGUMENTS = {"agbcode": "query", "kwalificaties[]": "kwalificaties"}
 REJECTED_PLAATS_HINT = (
-    "The register rejects apostrophes and accented letters in plaats; search part "
-    "of the name without them, e.g. 'Hertogenbosch' for 's-Hertogenbosch."
+    "The register rejects apostrophes, hyphens and accented letters in plaats; "
+    "search part of the name, e.g. 'Hertogenbosch' for 's-Hertogenbosch or 'Leur' "
+    "for Etten-Leur."
 )
 REJECTED_VALUE_HINT = "Retry with a simpler spelling, without accents or punctuation."
 

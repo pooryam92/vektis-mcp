@@ -51,6 +51,9 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   The value is echoed in the input. Every input carries
   `data-error-class="is-invalid"` and a static feedback text, so only the class
   token counts. Plain-ASCII parts of the name ("Hertogenbosch") work.
+  "Etten-Leur" is rejected too, while "Den Haag" (a space) is accepted but
+  finds nothing: places carry their official names, e.g. `'S-GRAVENHAGE`, so
+  "Gravenhage" works. The zorgverlener `query` accepts "Müller" and "D'Hondt".
 - **Location filters** exist only on the organisation tab. Whether the source
   honours them on a people search isn't verified.
 - **Search text:** digits match the AGB-code as a substring, and letters match

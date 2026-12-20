@@ -166,9 +166,10 @@ and never contain tool arguments.
 - `plaats` is a substring match ("Assen" also finds Sassenheim and Wassenaar),
   and so is `kvknummer`; `postcode` is a prefix match. Results can include rows
   whose shown address falls outside the location filter, so check the address.
-- The register rejects apostrophes and accented letters in `plaats`, so search
-  part of the name: "Hertogenbosch" for 's-Hertogenbosch, "Damw" for Damwâld.
-  Such a rejection is an input error that quotes Vektis's own message.
+- The register rejects apostrophes, hyphens and accented letters in `plaats`
+  and stores official names, so search part of the name: "Hertogenbosch" for
+  's-Hertogenbosch, "Leur" for Etten-Leur, "Gravenhage" for Den Haag (which
+  finds nothing). A rejection is an input error quoting Vektis's own message.
 - Ended registrations are left out of search results unless `include_ended` is
   true; `ended_hidden` counts the ones dropped.
 - A search is three live requests (form, POST, redirect) and a record lookup
