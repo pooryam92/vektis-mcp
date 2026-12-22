@@ -1,12 +1,3 @@
-"""Tests for the AGB service layer: validation, search assembly, exact records.
-
-Every test drives the real `AgbService` over a real `AgbClient` whose only fake
-is an `httpx.MockTransport`, so the full stack — pacing, the form/POST/redirect
-transaction, the parsers — runs against the committed fixtures. Time is faked
-through the pacer (the client borrows its clock and sleep), so retries and
-backoff cost nothing.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -52,7 +43,7 @@ VEST_SLUG_URL = record_url("vestiging", encode_vestiging_slug(VEST_CODE))
 
 
 class FakeTime:
-    """A monotonic clock that only advances when something sleeps."""
+    """Advances only when something sleeps."""
 
     def __init__(self, start: float = 1000.0) -> None:
         self.now = start
@@ -68,8 +59,6 @@ class FakeTime:
 
 
 class Source:
-    """Records every request and answers through the given handler."""
-
     def __init__(self, handler) -> None:
         self._handler = handler
         self.requests: list[httpx.Request] = []
@@ -84,18 +73,15 @@ class Source:
 
 
 def build(handler, *, settings: Settings | None = None, now=None) -> tuple[AgbService, Source, FakeTime]:
-    """A service over the real client, a mock transport and a zero-wait pacer."""
     source = Source(handler)
     clock = FakeTime()
-    # interval 0 keeps the pacing path exercised without any waiting.
+    # Interval 0 keeps the pacing path exercised without waiting.
     pacer = Pacer(0.0, clock=clock.clock, sleep=clock.sleep)
     client = AgbClient(settings or Settings(), pacer, transport=httpx.MockTransport(source), now=now)
     return AgbService(client), source, clock
 
 
 def searching(results_html: str):
-    """The verified live search flow: form GET 200, POST 302, redirect GET 200."""
-
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if request.method == "GET" and url == FORM_URL:
@@ -110,8 +96,6 @@ def searching(results_html: str):
 
 
 def records(pages: dict[str, tuple[int, str]]):
-    """Serve detail pages by URL; anything unlisted is the rendered 404."""
-
     def handler(request: httpx.Request) -> httpx.Response:
         status, html = pages.get(str(request.url), (404, RECORD_NOT_FOUND))
         return httpx.Response(status, html=html)
@@ -119,16 +103,8 @@ def records(pages: dict[str, tuple[int, str]]):
     return handler
 
 
-# --- HTML surgery on the fixtures -------------------------------------------
-
-
 def duplicate_first_row(html: str) -> str:
-    """Repeat the first result row, bumping the count heading to match.
-
-    The source does emit the same record twice when a query matches it through
-    more than one path; the count then covers both rows, so the heading has to
-    move with it or the completeness check (rightly) rejects the page.
-    """
+    """The source can emit a record twice, and its count then covers both rows."""
     opener = '<tbody class="card-table__body">'
     start = html.index(opener) + len(opener)
     end = html.index("</tr>", start) + len("</tr>")
@@ -161,10 +137,7 @@ ROW_TEMPLATE = """
 
 
 def synthetic_results(row_count: int, *, count_heading: int | None, cap_marker: bool) -> str:
-    """A results page with an arbitrary number of rows, built from the live shape.
-
-    Used for the 500-row cases the committed fixtures deliberately keep small.
-    """
+    """Builds the 500-row cases the fixtures keep small."""
     rows = "".join(
         ROW_TEMPLATE.format(code=f"019{index:05d}", naam=f"Testpersoon {index}") for index in range(row_count)
     )
@@ -186,9 +159,6 @@ def synthetic_results(row_count: int, *, count_heading: int | None, cap_marker: 
         f'<tbody class="card-table__body">{rows}</tbody></table></div>'
         "</div></section></main></body></html>"
     )
-
-
-# --- build_search_criteria --------------------------------------------------
 
 
 def test_criteria_trims_and_normalizes() -> None:
@@ -247,7 +217,6 @@ INVISIBLE = ["\u200b", "\ufeff", "\u2060", "\u200c\u200d", " \u200b "]
 
 @pytest.mark.parametrize("query", INVISIBLE)
 def test_criteria_invisible_only_query_is_no_query(query: str) -> None:
-    """The schema's \\S pattern lets these through; the source would get a blank search."""
     with pytest.raises(InvalidInput, match="query is required"):
         build_search_criteria("zorgverlener", query=query)
     with pytest.raises(InvalidInput, match="at least one criterion"):
@@ -294,7 +263,6 @@ def test_criteria_rejects_an_unknown_side() -> None:
 
 
 def test_criteria_rejects_a_zorgsoort_the_side_does_not_have() -> None:
-    # 06 Ziekenhuizen exists on the organisation side only.
     with pytest.raises(InvalidInput, match="Unknown zorgsoort"):
         build_search_criteria("zorgverlener", query="0100045", zorgsoort="06")
 
@@ -307,9 +275,6 @@ def test_criteria_rejects_a_kwalificatie_outside_its_zorgsoort() -> None:
 def test_criteria_rejects_an_unknown_kwalificatie_without_a_zorgsoort() -> None:
     with pytest.raises(InvalidInput, match="Unknown kwalificatie codes for zorgverlener"):
         build_search_criteria("zorgverlener", query="0100045", kwalificaties=["9999"])
-
-
-# --- search -----------------------------------------------------------------
 
 
 async def test_search_zorgverleners_drops_ended_records() -> None:
@@ -327,8 +292,6 @@ async def test_search_zorgverleners_drops_ended_records() -> None:
 
 
 async def test_search_reports_ended_rows_it_hid() -> None:
-    """A code search that only matches an ended record must not look like
-    'no such code': results is empty, but ended_hidden says why."""
     ended_only = re.sub(
         r"<tr>(?:(?!</tr>).)*?zorgverlener-0199900[12].*?</tr>", "", RESULTS_ZORGVERLENER, flags=re.DOTALL
     ).replace("4 Zoekresultaten", "2 Zoekresultaten")
@@ -343,8 +306,6 @@ async def test_search_reports_ended_rows_it_hid() -> None:
 
 
 async def test_search_keeps_rows_whose_einddatum_has_not_passed() -> None:
-    """einddatum is the last registered day: on it, or before it, the row is active."""
-    # The fixture's ended rows end on 2024-03-04 and 2024-12-31.
     on_last_day = datetime(2024, 3, 4, 12, 0, tzinfo=UTC)
     service, _, _ = build(searching(RESULTS_ZORGVERLENER), now=lambda: on_last_day)
 
@@ -400,7 +361,7 @@ async def test_search_deduplicates_repeated_record_type_and_code() -> None:
     response = await service.search(build_search_criteria("zorgverlener", query="01999"), limit=25)
 
     assert [r.agbcode for r in response.results] == ["01999001", "01999002"]
-    assert response.source_total == 5  # the source counted the duplicate; we did not
+    assert response.source_total == 5
 
 
 async def test_search_applied_filters_echo_the_normalized_inputs() -> None:
@@ -464,14 +425,12 @@ async def test_search_organisaties_returns_both_types_with_addresses() -> None:
     ]
     first, vestiging = response.results
     assert (first.adres, first.postcode, first.plaats) == ("Teststraat 1", "1234AB", "TESTSTAD")
-    # A vestiging row shows "-" in the code column; the code comes from the slug.
     assert vestiging.source_url.endswith(f"vestiging-{encode_vestiging_slug('71999001')}")
     assert "plaats=Teststad" in source.requests[1].content.decode()
 
 
 async def test_search_decodes_a_vestiging_slug_with_a_leading_zero() -> None:
-    # The register's 01-range vestigingen keep their leading zero only because the
-    # slug is decoded as exactly eight ASCII digits, never as an int.
+    # Leading zeros survive only if the slug is never decoded as an int.
     html = RESULTS_ORGANISATIE.replace(encode_vestiging_slug("71999001"), encode_vestiging_slug("01999200"))
     service, _, _ = build(searching(html))
 
@@ -493,16 +452,12 @@ async def test_search_empty_page_is_an_empty_result_set() -> None:
 
 
 async def test_search_cap_marker_sets_source_truncated() -> None:
-    # 800 source matches, the cap marker, and only a few rendered rows survive
-    # local filtering.
     service, _, _ = build(searching(RESULTS_CAPPED))
 
     response = await service.search(build_search_criteria("zorgverlener", query="01"), limit=25)
 
     assert response.source_total == 800
     assert response.source_truncated is True
-    # Two active rows of three rendered: nothing more is *known*, yet matches
-    # beyond the cap may still exist.
     assert (response.returned_count, response.has_more) == (2, False)
 
 
@@ -552,10 +507,7 @@ async def test_search_source_failure_propagates() -> None:
 
     with pytest.raises(SourceUnavailable):
         await service.search(build_search_criteria("zorgverlener", query="01"), limit=25)
-    assert len(source.requests) == 3  # the initial attempt plus two retries
-
-
-# --- get_record: probes -----------------------------------------------------
+    assert len(source.requests) == 3
 
 
 async def test_get_record_with_a_type_probes_only_that_url() -> None:
@@ -576,7 +528,6 @@ async def test_get_record_without_a_type_probes_every_candidate() -> None:
 
     response = await service.get_record(ZV_CODE, None, None)
 
-    # Plain-digit vestiging first; the encoded form is only tried after that 404.
     assert source.urls == [
         ZV_URL,
         ON_URL,
@@ -600,7 +551,6 @@ async def test_get_record_recognized_404_is_absence() -> None:
 
 
 async def test_get_record_identity_mismatch_is_a_parse_error() -> None:
-    # The page for 01999001 served under the URL for 01999002.
     service, _, _ = build(records({record_url("zorgverlener", "01999002"): (200, RECORD_ZORGVERLENER)}))
 
     with pytest.raises(ParseError, match="shows code '01999001', expected '01999002'"):
@@ -608,7 +558,6 @@ async def test_get_record_identity_mismatch_is_a_parse_error() -> None:
 
 
 async def test_get_record_wrong_type_page_is_a_parse_error() -> None:
-    # A 200 that is the *other* type cannot be read as a match for this URL.
     service, _, _ = build(records({ON_URL: (200, RECORD_ZORGVERLENER)}))
 
     with pytest.raises(ParseError, match="page is a 'zorgverlener', expected 'onderneming'"):
@@ -656,8 +605,7 @@ async def test_get_record_falls_back_to_the_encoded_vestiging_form() -> None:
 
 
 async def test_get_record_both_vestiging_forms_resolve_to_one_record() -> None:
-    # Live, both URL forms answer 200 without redirecting. Whichever order they
-    # are probed in, the lookup must stay unambiguous.
+    # Live, both URL forms answer 200 without redirecting.
     pages = {VEST_PLAIN_URL: (200, RECORD_VESTIGING), VEST_SLUG_URL: (200, RECORD_VESTIGING)}
     service, source, _ = build(records(pages))
 
@@ -696,9 +644,6 @@ async def test_get_record_rejects_an_unknown_record_type() -> None:
     assert source.urls == []
 
 
-# --- get_record: sections ---------------------------------------------------
-
-
 async def test_get_record_default_sections() -> None:
     service, source, _ = build(records({ZV_URL: (200, RECORD_ZORGVERLENER)}))
 
@@ -710,7 +655,6 @@ async def test_get_record_default_sections() -> None:
     assert record.kwalificaties is not None
     assert (record.contact, record.erkenningen, record.relaties) == (None, None, None)
     assert record.unavailable_sections == []
-    # One fetch only: the sections come out of the page already in hand.
     assert len(source.requests) == 1
 
 
@@ -738,12 +682,10 @@ async def test_get_record_explicit_sections_report_what_the_page_lacks() -> None
     record = (await service.get_record(ZV_CODE, "zorgverlener", ["contact", "relaties", "contact"])).record
 
     assert record is not None
-    # Deduplicated, order preserved; a zorgverlener page has no Contactgegevens.
     assert record.requested_sections == ["contact", "relaties"]
     assert record.unavailable_sections == ["contact"]
     assert record.contact is None
     assert record.relaties is not None
-    # The related vestiging's code comes from its href, not from the "-" cell.
     assert [r.agbcode for r in record.relaties.vestigingen] == ["71999001"]
     assert len(source.requests) == 1
 
@@ -770,7 +712,6 @@ async def test_get_record_all_sections_on_an_onderneming() -> None:
 
 
 async def test_get_record_onderneming_name_needs_no_basisregistratie() -> None:
-    """The h1 names an organisation; an unread section must not fail the lookup."""
     broken = RECORD_ONDERNEMING.replace(
         '<dt class="fw-normal mb-0">Handelsnaam</dt>',
         '<dt class="fw-normal mb-0">Handelsnaam</dt><dt class="fw-normal mb-0">Extra</dt>',
@@ -783,13 +724,12 @@ async def test_get_record_onderneming_name_needs_no_basisregistratie() -> None:
 
     assert record is not None
     assert record.naam == "Praktijk Voorbeeld B.V."
-    # Asking for the broken section still fails, naming it.
     with pytest.raises(ParseError, match="basisregistratie"):
         await service.get_record("01999100", "onderneming", ["basisregistratie"])
 
 
 async def test_get_record_rejects_non_ascii_digits() -> None:
-    """str.isdigit() accepts fullwidth digits; those would crash the slug encoder."""
+    """str.isdigit() accepts fullwidth digits."""
     service, source, _ = build(records({}))
 
     with pytest.raises(InvalidInput, match="eight digits"):

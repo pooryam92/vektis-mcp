@@ -1,5 +1,3 @@
-"""Validated runtime configuration, read from the environment at startup."""
-
 from __future__ import annotations
 
 import math
@@ -12,8 +10,7 @@ DEADLINE_VAR = "VEKTIS_TOOL_DEADLINE_SECONDS"
 INTERVAL_VAR = "VEKTIS_REQUEST_INTERVAL_SECONDS"
 RETRIES_VAR = "VEKTIS_MAX_RETRIES"
 USER_AGENT_VAR = "VEKTIS_USER_AGENT"
-#: Plain mainstream-browser string so the traffic looks like any other
-#: visitor of the public form rather than a named tool.
+#: Looks like any other visitor of the public form, not a named tool.
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
 )
@@ -44,7 +41,7 @@ def _int(env: Mapping[str, str], name: str, default: int) -> int:
 
 @dataclass(frozen=True)
 class Settings:
-    """Source-access budget. Validated on construction; raises ValueError."""
+    """Raises ValueError on a bad value."""
 
     http_timeout_seconds: float = 20
     tool_deadline_seconds: float = 60
@@ -59,9 +56,7 @@ class Settings:
             raise ValueError(f"{DEADLINE_VAR} must be greater than 0, got {self.tool_deadline_seconds}")
         if self.request_interval_seconds < 0:
             raise ValueError(f"{INTERVAL_VAR} must not be negative, got {self.request_interval_seconds}")
-        # The floor is one search's minimum: three paced requests (form, POST,
-        # results), so two intervals and the last timeout. Redirects, a form
-        # bounce check, retries and a session restart add more, within the deadline.
+        # Minimum for one search: form, POST, results, so two intervals and one timeout.
         needed = self.http_timeout_seconds + 2 * self.request_interval_seconds
         if self.tool_deadline_seconds < needed:
             raise ValueError(
@@ -79,7 +74,6 @@ class Settings:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
-        """Build settings from environment variables, falling back to the defaults."""
         source = os.environ if env is None else env
         defaults = cls()
         user_agent = source.get(USER_AGENT_VAR)

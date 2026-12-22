@@ -1,9 +1,3 @@
-"""Tests for the pure AGB HTML parsers.
-
-Fixtures are the synthetic reductions in `tests/fixtures/agb/`; the structures
-they preserve are documented in `docs/agb-source-notes.md`.
-"""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -41,12 +35,10 @@ DETAIL_URLS = {
 
 
 def html_page(html: str, *, url: str = RESULTS_URL, status_code: int = 200) -> SourcePage:
-    """A SourcePage around literal HTML, with a fixed tz-aware fetch time."""
     return SourcePage(html=html, url=url, fetched_at=FETCHED_AT, status_code=status_code)
 
 
 def fixture_page(name: str, *, url: str | None = None, status_code: int = 200) -> SourcePage:
-    """A SourcePage built from a fixture file and a fixed tz-aware fetch time."""
     if url is None:
         if name in DETAIL_URLS:
             record_type, code = DETAIL_URLS[name]
@@ -67,7 +59,6 @@ def identity_of(name: str) -> tuple[SourcePage, RecordIdentity]:
 
 
 def search_html(rows: str, *, heading: str | None = "1 Zoekresultaten") -> str:
-    """A minimal but structurally faithful results page around `rows`."""
     head = f'<h2 class="h3 mt-4">{heading}</h2>' if heading is not None else ""
     return f"""<!DOCTYPE html><html><body><main>
     <section class="js-search-results" data-value="zorgverlener">
@@ -106,9 +97,6 @@ def search_row(
     return "<tr>" + "".join(columns[:cells]) + "</tr>"
 
 
-# --- parse_search ----------------------------------------------------------
-
-
 def test_search_zorgverlener_rows_and_count() -> None:
     parsed = parse_search(fixture_page("search_results_zorgverlener.html"))
 
@@ -132,7 +120,6 @@ def test_search_zorgverlener_first_row_every_field() -> None:
     assert row.record_type == "zorgverlener"
     assert row.naam == "A Testpersoon"
     assert row.agbcode == "01999001"
-    # Individuals carry no address columns.
     assert row.adres == ""
     assert row.postcode == ""
     assert row.plaats == ""
@@ -154,7 +141,6 @@ def test_search_organisatie_onderneming_row_every_field() -> None:
     assert row.naam == "Praktijk Voorbeeld B.V."
     assert row.agbcode == "01999100"
     assert row.adres == "Teststraat 1"
-    # Trailing whitespace from the source cell is normalized away.
     assert row.postcode == "1234AB"
     assert row.plaats == "TESTSTAD"
     assert row.einddatum == ""
@@ -174,7 +160,6 @@ def test_search_organisatie_vestiging_row_decodes_its_slug() -> None:
     vestiging = parsed.rows[1]
     assert vestiging.record_type == "vestiging"
     assert vestiging.naam == "Praktijk Voorbeeld B.V."
-    # The AGB-code column shows "-"; the code only exists in the URL slug.
     assert vestiging.agbcode == "71999001"
     assert vestiging.adres == "Teststraat 1"
     assert vestiging.postcode == "1234AB"
@@ -224,7 +209,6 @@ def test_search_missing_heading_yields_null_total_but_keeps_rows() -> None:
 
 @pytest.mark.parametrize("heading", [None, "0 Zoekresultaten"])
 def test_search_table_without_rows_is_not_zero_results(heading: str | None) -> None:
-    """Zero results need the source's "geen resultaten" page, never an empty table."""
     with pytest.raises(ParseError, match="no rows"):
         parse_search(html_page(search_html("", heading=heading)))
 
@@ -269,13 +253,12 @@ def test_search_row_code_is_never_padded() -> None:
 
 
 def test_search_row_code_contradicting_its_url_is_parse_error() -> None:
-    # href addresses 01999001 while the column claims another code.
     with pytest.raises(ParseError, match="contradicts"):
         parse_search(html_page(search_html(search_row(code="01999002"))))
 
 
 def test_search_row_einddatum_in_dutch_order_is_converted_to_iso() -> None:
-    # Today the column renders ISO; tolerate the site's other date format too.
+    # Tolerate the site's other date format too.
     row = search_row().replace('data-order="">-', 'data-order="1735603200">31-12-2024')
 
     assert parse_search(html_page(search_html(row))).rows[0].einddatum == "2024-12-31"
@@ -295,9 +278,6 @@ def test_search_row_type_contradicting_its_url_is_parse_error() -> None:
     )
     with pytest.raises(ParseError, match="contradicts"):
         parse_search(html_page(search_html(row)))
-
-
-# --- vestiging slugs -------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -326,7 +306,7 @@ def test_slug_round_trip_preserves_leading_zeros() -> None:
         "",
         "zzzz",
         "4e7a45354f546b774d44453",  # odd number of hex digits
-        "4e7a",  # decodes to base64 "Nz", not eight digits
+        "4e7a",  # base64 "Nz", not eight digits
         "31323334353637383930",  # hex of plain digits, not hex(base64(...))
         "71999001",  # the plain code is not a slug
     ],
@@ -349,9 +329,6 @@ def test_code_from_record_url_accepts_both_vestiging_forms() -> None:
     assert code_from_record_url(plain) == "71001001"
     assert code_from_record_url(encoded) == "71001001"
     assert code_from_record_url("https://www.vektis.nl/agb-register/zoeken") == ""
-
-
-# --- classify_record_page --------------------------------------------------
 
 
 def test_classify_not_found_on_404() -> None:
@@ -390,9 +367,6 @@ def test_classify_does_not_infer_absence_from_a_server_error() -> None:
         classify_record_page(html_page("<html><body>502 Bad Gateway</body></html>", status_code=502))
 
 
-# --- parse_record_identity -------------------------------------------------
-
-
 def test_identity_zorgverlener_takes_name_from_basisregistratie() -> None:
     page, record_type, code = detail_page("record_zorgverlener.html")
 
@@ -400,7 +374,6 @@ def test_identity_zorgverlener_takes_name_from_basisregistratie() -> None:
 
     assert identity.record_type == "zorgverlener"
     assert identity.agbcode == "01999001"
-    # The h1 is empty on zorgverlener pages.
     assert identity.naam == "A. Testpersoon"
 
 
@@ -462,8 +435,6 @@ def test_identity_code_mismatch_is_parse_error(name: str) -> None:
 def test_identity_ignores_the_constant_organisatie_label() -> None:
     page, _, _ = detail_page("record_zorgverlener.html")
 
-    # Every type carries the right-hand "Organisatie" label; it must not be read
-    # as the record type, so a zorgverlener page still verifies as zorgverlener.
     assert "Organisatie" in page.html
     assert parse_record_identity(page, "zorgverlener", "01999001").record_type == "zorgverlener"
 
@@ -480,9 +451,6 @@ def test_identity_rejects_a_code_that_is_not_eight_digits() -> None:
 
     with pytest.raises(ParseError, match="8 digits"):
         parse_record_identity(page, record_type, "1999001")
-
-
-# --- parse_record ----------------------------------------------------------
 
 
 def test_record_zorgverlener_all_sections() -> None:
@@ -522,7 +490,6 @@ def test_record_zorgverlener_all_sections() -> None:
     assert len(record.relaties.vestigingen) == 1
     vestiging = record.relaties.vestigingen[0]
     assert vestiging.naam == "Praktijk Voorbeeld B.V."
-    # The relation's AGB-code column is "-" for a vestiging; decoded from the link.
     assert vestiging.agbcode == "71999001"
     assert vestiging.rol == "Huisarts"
     assert vestiging.start == "2007-01-01"
@@ -555,7 +522,6 @@ def test_record_ended_zorgverlener_status() -> None:
     assert record.status.start == "1973-01-01"
     assert record.status.einde == "2024-03-04"
     assert record.basisregistratie is not None
-    # An empty label is simply not rendered.
     assert record.basisregistratie.academische_titel == ""
     assert record.kwalificaties is not None
     assert record.kwalificaties[0].einde == "2024-03-04"
@@ -604,7 +570,6 @@ def test_record_onderneming_relation_tables_do_not_bleed_into_each_other() -> No
 
     relaties = parse_record(page, identity, ["relaties"]).relaties
 
-    # Three relation tables share one page block; each must stay in its own list.
     assert relaties is not None
     assert [(r.naam, r.agbcode, r.adres) for r in relaties.vestigingen] == [
         ("Praktijk Voorbeeld B.V.", "71999001", "Teststraat 1 1234AB Teststad")
@@ -615,8 +580,19 @@ def test_record_onderneming_relation_tables_do_not_bleed_into_each_other() -> No
     ]
     assert relaties.arbeidsrelaties == []
     assert relaties.onderneming is None
-    # The vestiging relation's own address column must not land in `rol`.
     assert relaties.vestigingen[0].rol == ""
+
+
+def test_record_pharmacy_vestiging_lists_its_beherend_apotheker() -> None:
+    page, identity = identity_of("record_vestiging.html")
+    html = page.html.replace("Werkzaam als zorgverlener", "Heeft beherend apotheker")
+
+    relaties = parse_record(html_page(html, url=page.url), identity, ["relaties"]).relaties
+
+    assert relaties is not None
+    assert [(r.naam, r.agbcode, r.rol) for r in relaties.zorgverleners] == [
+        ("A. Testpersoon", "01999001", "Beherend apotheker")
+    ]
 
 
 def test_record_empty_state_relation_caption_is_an_empty_list() -> None:
@@ -636,6 +612,7 @@ def test_record_empty_state_relation_caption_is_an_empty_list() -> None:
     [
         "Deze onderneming heeft geen vestigingen",
         "Ik heb geen arbeidsrelaties",
+        "Deze vestiging heeft geen beherend apotheker",
         "Deze onderneming heeft geen relatie met andere ondernemingen",
     ],
 )
@@ -676,7 +653,6 @@ def test_record_empty_state_caption_over_a_table_with_records_is_a_parse_error()
 
 
 def test_record_empty_state_caption_over_a_row_without_links_is_a_parse_error() -> None:
-    """A plain-text row is still a relation, so the caption must not hide it."""
     identity = RecordIdentity(record_type="onderneming", agbcode="01999100", naam="Praktijk")
     html = """<html><body><div class="container">
       <h2 class="h3 mb-0">Relaties</h2>
@@ -750,7 +726,6 @@ def test_relation_ended_flag_follows_einde_and_the_fetch_date() -> None:
     assert relaties is not None
     assert [(r.einde, r.beeindigd) for r in relaties.vestigingen] == [("", False)]
     assert [(r.einde, r.beeindigd) for r in relaties.ondernemingen] == [("2024-12-31", True)]
-    # An einde after the fetch date is announced, not yet in effect.
     future = html_page(page.html.replace("31-12-2024", "31-12-2030"), url=page.url)
     later = parse_record(future, identity, ["relaties"]).relaties
     assert later is not None
@@ -762,7 +737,6 @@ def fetched(page: SourcePage, moment: datetime) -> SourcePage:
 
 
 def test_relation_is_not_ended_on_its_last_day() -> None:
-    """einde is the last day a relation holds, so on that day it still holds."""
     page, identity = identity_of("record_onderneming_empty_relation.html")
 
     relaties = parse_record(fetched(page, datetime(2024, 12, 31, 12, 0, tzinfo=UTC)), identity, ["relaties"]).relaties
@@ -799,7 +773,6 @@ def test_record_vestiging_all_sections() -> None:
     assert len(record.contact.adressen) == 1
     assert record.contact.email == "praktijk@voorbeeld.example"
     assert record.erkenningen is not None
-    # Zero-padded KvK-nummer is preserved verbatim.
     assert record.erkenningen[0].nummer == "000012345678"
 
 
@@ -809,8 +782,6 @@ def parent_row(code: str, naam: str, start: str, einde: str) -> str:
 
 
 def with_parent_rows(*rows: str, keep_current: bool = True) -> tuple[SourcePage, RecordIdentity]:
-    """The vestiging page with these rows in its desktop parent table, ahead of
-    the current parent or in place of it."""
     page, identity = identity_of("record_vestiging.html")
     caption = '<caption class="visually-hidden">Is vestiging van onderneming</caption>'
     body = '<tbody class="card-table__body">'
@@ -839,7 +810,6 @@ def test_record_vestiging_with_two_parents_in_effect_takes_the_latest_to_start()
 
 
 def test_record_vestiging_announced_transfer_keeps_the_parent_in_effect() -> None:
-    """The old parent has a future einde, the new one a future start: only the old holds yet."""
     page, identity = with_parent_rows(
         parent_row("01999101", "Oude Eigenaar B.V.", "01-01-1980", "28-02-2027"),
         parent_row("01999102", "Nieuwe Eigenaar B.V.", "01-03-2027", "-"),
@@ -850,7 +820,6 @@ def test_record_vestiging_announced_transfer_keeps_the_parent_in_effect() -> Non
 
     assert relaties is not None and relaties.onderneming is not None
     assert (relaties.onderneming.agbcode, relaties.onderneming.beeindigd) == ("01999101", False)
-    # Once the hand-over date passes, the successor is the parent.
     later = parse_record(fetched(page, datetime(2027, 3, 1, 12, 0, tzinfo=UTC)), identity, ["relaties"]).relaties
     assert later is not None and later.onderneming is not None
     assert later.onderneming.agbcode == "01999102"
@@ -887,8 +856,6 @@ def test_record_vestiging_parent_relation_is_not_duplicated_by_the_mobile_card()
 
     relaties = parse_record(page, identity, ["relaties"]).relaties
 
-    # The parent onderneming is rendered twice: a `.d-md-none` card and the
-    # desktop table. Only the table is parsed.
     assert "d-md-none" in page.html
     assert relaties is not None
     assert relaties.onderneming is not None
@@ -951,7 +918,6 @@ def test_record_unknown_section_is_parse_error() -> None:
 
 def test_record_available_but_empty_section_is_an_empty_list() -> None:
     page, identity = identity_of("record_onderneming.html")
-    # Heading present, zero cards: empty, not unavailable.
     emptied = page.html.replace('<h3 class="h5 ">Huisartsenpraktijk 0100</h3>', '<h3 class="h5 ">KEEP</h3>')
     start = emptied.index('<h3 class="h4">Mijn kwalificaties</h3>')
     end = emptied.index('<h3 class="h4">Mijn erkenningen</h3>')
@@ -983,7 +949,6 @@ def test_record_relaties_heading_without_tables_is_empty_not_unavailable() -> No
 
 
 def test_record_relation_title_without_its_table_is_a_parse_error() -> None:
-    """A titled relation whose desktop table is gone was misread, not empty."""
     page, identity = identity_of("record_vestiging.html")
     start = page.html.index('<div class="card-table-container d-none d-md-block">')
     end = page.html.index("</table>", start) + len("</table>")
@@ -1061,7 +1026,7 @@ def test_record_basisregistratie_without_a_name_is_parse_error() -> None:
         parse_record(html_page(html), identity, ["basisregistratie"])
 
 
-# Layout drift: preserve data across cosmetic changes, reject ambiguous shapes.
+# Layout drift: keep data across cosmetic changes, reject ambiguous shapes.
 def _reverse_table_columns(html: str) -> str:
     import re
 
@@ -1155,7 +1120,6 @@ def test_unrequested_malformed_cards_do_not_break_basis_lookup() -> None:
 
 
 def test_search_cap_marker_without_a_table_is_a_parse_error() -> None:
-    """The marker claims 500 rendered rows; with no table the page was misread."""
     html = (
         '<section class="js-search-results"><div id="resultsContainer">'
         '<div class="alert-warning alert" id="500PlusAlert">Er zijn meer dan 500 resultaten</div>'
@@ -1205,7 +1169,7 @@ def test_card_row_holding_only_a_comment_is_empty() -> None:
 
 def test_html_comment_in_the_identity_header_is_ignored() -> None:
     page, _, _ = detail_page("record_onderneming.html")
-    # Restyled so only the leaf-node search finds the code, which the comment must not defeat.
+    # Restyled so only the leaf-node search finds the code.
     html = page.html.replace('<div class="h4 mb-0">\n', '<div class="h3"><!-- code -->\n', 1)
     assert html != page.html
 

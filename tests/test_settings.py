@@ -1,5 +1,3 @@
-"""Environment parsing and startup validation of Settings."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -122,8 +120,7 @@ def test_user_agent_must_not_be_empty() -> None:
     ["Mozílla/5.0", "Mozilla/5.0\r\nX-Injected: 1", "Mozilla/5.0\x00", "Mozilla/5.0\t(X11)", "Mozilla/5.0\x7f"],
 )
 def test_user_agent_must_be_printable_ascii(user_agent: str) -> None:
-    # httpx refuses non-ASCII header values only when it builds the client,
-    # which would fail every tool call instead of the start.
+    # httpx rejects non-ASCII headers only when it builds the client, on every tool call.
     with pytest.raises(ValueError, match="VEKTIS_USER_AGENT must be printable ASCII"):
         Settings.from_env({"VEKTIS_USER_AGENT": user_agent})
 

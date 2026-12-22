@@ -17,13 +17,15 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   ClaudeBot, CCBot, PerplexityBot and others) is disallowed from exactly the
   paths this server uses: search results and the `zorgverlener-`,
   `onderneming-` and `vestiging-` record pages.
-- **Blocking (2026-12-19):** after roughly 100–150 requests in ten minutes from
-  one IP, sent by several server processes at once, every URL answered `200` with
-  the normal site layout and the heading "Er is een onverwachte fout opgetreden
-  (foutcode 606)", still in place more than 30 minutes later. The page carried
-  fresh Laravel cookies, so the app itself served it, not a firewall in front.
-  On 2026-12-22 one client made 150 requests in 158 seconds, 1 second apart,
-  without a block.
+- **Blocking:** too many requests in a short window is the likely trigger, not the
+  total. On 2026-12-19 up to three server processes ran at once, each with its own
+  pace, and after roughly 100–150 requests in ten minutes the IP was blocked. On
+  2026-12-22 a single client at one request per second made about 600 requests in
+  20 minutes without a block. A burst was never tested on its own.
+- **Block page** (2026-12-19): every URL answers `200` with the normal site layout and the
+  heading "Er is een onverwachte fout opgetreden (foutcode 606)", still in place
+  more than 30 minutes later. It carries fresh Laravel cookies, so the app itself
+  serves it, not a firewall in front.
 
 ## Search
 
@@ -93,6 +95,9 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   - Each relation is a table identified by its exact hidden caption. The three
     onderneming tables share one page block, so scope by caption, never "all
     rows in the block".
+  - A pharmacy's vestiging has a "Heeft beherend apotheker" table, with the same
+    columns as "Werkzaam als zorgverlener" (seen 2026-12-22). Its Zorgaanbod cell
+    only says "Apothekers", so the parser sets `rol` to "Beherend apotheker".
   - On a vestiging page the parent-onderneming relation is rendered twice
     (mobile card and desktop table); parse only the table.
   - An empty relation is a table with an empty-state caption, for example "Bij
@@ -104,6 +109,6 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
 ## Open questions
 
 - Whether `plaats`, `postcode` and `kvknummer` work on a people search.
-- The threshold and duration of the "foutcode 606" block.
+- The exact threshold, window and duration of the "foutcode 606" block.
 - The markup of empty-state captions other than the zorgverleners one, and of
   the relation address cell.

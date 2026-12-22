@@ -38,7 +38,7 @@ vanaf GitHub. De eerste start duurt ongeveer 20 seconden.
 | --- | --- | --- |
 | Claude | Zet de configuratie hieronder in `claude_desktop_config.json` en start de app opnieuw | [Claude](https://qontex.nl/handleidingen/claude/server-op-je-computer) |
 | Claude Code | `claude mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` | [Claude Code](https://qontex.nl/handleidingen/claude/claude-code) |
-| ChatGPT | Voeg in de desktop-app een MCP-server van het type STDIO toe, met `uvx` als startcommando en als argumenten `--from`, `git+https://github.com/pooryam92/vektis-mcp` en `vektis-mcp`. Werkt daarna in Codex. | [ChatGPT](https://qontex.nl/handleidingen/chatgpt/server-op-je-computer) |
+| ChatGPT | Voeg in de desktop-app een MCP-server van het type STDIO toe, met `uvx` als startcommando en als argumenten `--from`, `git+https://github.com/pooryam92/vektis-mcp` en `vektis-mcp`. De server werkt daarna in Codex. | [ChatGPT](https://qontex.nl/handleidingen/chatgpt/server-op-je-computer) |
 | Codex | `codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` | [Codex](https://qontex.nl/handleidingen/chatgpt/codex) |
 
 Configuratie voor Claude:
@@ -75,7 +75,7 @@ server openbaar wilt maken.
 ## Hoe het werkt
 
 Er is geen officiële API, dus de server leest dezelfde openbare pagina's als een
-browser. Alle servers op één computer delen één tempo, standaard één verzoek per
+browser. Al jouw servers op één computer delen één tempo, standaard één verzoek per
 seconde.
 
 ## Instellingen
@@ -84,22 +84,23 @@ Alles is optioneel, via omgevingsvariabelen (het `env`-blok van je client).
 
 | Variabele | Standaard | Betekenis |
 | --- | --- | --- |
-| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimale tijd tussen verzoeken aan vektis.nl, gedeeld door alle servers op één computer |
+| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimale tijd tussen verzoeken aan vektis.nl, gedeeld door al jouw servers op één computer |
 | `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Maximale duur van één verzoek |
-| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Maximale duur van een zoekopdracht, inclusief wachten; minstens de timeout plus twee keer het interval |
+| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Maximale duur per zoekopdracht of opgevraagde pagina, inclusief wachten; minstens de timeout plus twee keer het interval |
 | `VEKTIS_MAX_RETRIES` | `2` | Nieuwe pogingen na de eerste |
 | `VEKTIS_USER_AGENT` | die van Chrome | User-Agent die Vektis ziet; alleen afdrukbare ASCII-tekens |
 
-Opties op de opdrachtregel zie je met `vektis-mcp --help`.
+Opties op de opdrachtregel zie je met
+`uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp --help`.
 
 ## Beperkingen
 
-- Een zoekopdracht toont maximaal 500 rijen. Is `source_truncated` waar, zoek dan
-  gerichter.
-- `plaats` zoekt op een deel van de officiële naam, zonder apostrof, koppelteken of
-  accenten: "Hertogenbosch", "Leur" voor Etten-Leur, "Gravenhage" voor Den Haag.
-  "Assen" vindt ook Wassenaar.
-- Beëindigde registraties zie je alleen met `include_ended`.
+- Een zoekopdracht toont maximaal 500 rijen. Staat `source_truncated` op
+  `true`, zoek dan gerichter.
+- `plaats` zoekt op een deel van de officiële plaatsnaam. Gebruik geen apostrof,
+  koppelteken of accenten: "Hertogenbosch", "Leur" voor Etten-Leur, "Gravenhage"
+  voor Den Haag. "Assen" vindt ook Wassenaar, dus controleer het adres.
+- In zoekresultaten zie je beëindigde registraties alleen met `include_ended`.
 - Vektis blokkeert een IP-adres dat te veel verzoeken stuurt. Je krijgt dan een
   `source_blocked`-fout en de server stuurt 30 minuten niets.
 - Het register bevat namen en contactgegevens van zorgprofessionals. Houd je aan de

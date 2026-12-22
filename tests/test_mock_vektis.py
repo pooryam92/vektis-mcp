@@ -1,5 +1,3 @@
-"""The dev-only mock must answer from fixtures or fail; it never reaches Vektis."""
-
 from __future__ import annotations
 
 import httpx

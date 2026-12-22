@@ -1,10 +1,3 @@
-"""The real CLI over stdio and Streamable HTTP, as separate processes.
-
-Most tests launch `python -m tests.mock_vektis`, which is the production CLI
-with Vektis replaced by the fixtures, and talk to it with FastMCP's client. A
-server that does not come up in time fails the test; nothing here skips.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -31,7 +24,6 @@ MOCK = [sys.executable, "-m", "tests.mock_vektis"]
 
 
 def clean_env(**overrides: str) -> dict[str, str]:
-    """The caller's environment without any VEKTIS_* or FASTMCP_* setting, plus `overrides`."""
     env = {key: value for key, value in os.environ.items() if not key.startswith(("VEKTIS_", "FASTMCP_"))}
     return {**env, **overrides}
 
@@ -44,7 +36,6 @@ def free_port() -> int:
 
 @contextmanager
 def http_server(tmp_path: Path, *, host: str = "127.0.0.1", **env: str) -> Iterator[str]:
-    """Run the mock server over Streamable HTTP and yield its `/mcp` URL."""
     port = free_port()
     stderr = (tmp_path / f"http-{port}.log").open("w", encoding="utf-8")
     process = subprocess.Popen(
@@ -83,7 +74,6 @@ def _read(stream) -> str:
 
 @asynccontextmanager
 async def stdio_client(tmp_path: Path, args: list[str], **env: str) -> AsyncIterator[tuple[Client, Path]]:
-    """Launch `args` over stdio and yield an initialized client and its stderr log."""
     errlog = tmp_path / "stderr.log"
     transport = StdioTransport(
         command=args[0],
@@ -98,7 +88,6 @@ async def stdio_client(tmp_path: Path, args: list[str], **env: str) -> AsyncIter
 
 
 async def exercise_every_tool(client: Client) -> None:
-    """Call every tool and read the codes resource; assert fixture-specific results."""
     assert [tool.name for tool in await client.list_tools()] == TOOLS
 
     people = await client.call_tool("agb_search_zorgverleners", {"query": "01999"})
@@ -131,7 +120,6 @@ async def test_http_mock_serves_every_tool_and_the_codes_resource(tmp_path: Path
 
 
 async def test_two_http_sessions_share_one_paced_request_sequence(tmp_path: Path) -> None:
-    """Pacing is per server process, not per MCP session."""
     interval = 0.4
     request_log = tmp_path / "requests.log"
     calls_per_session = 3
@@ -155,7 +143,6 @@ async def test_two_http_sessions_share_one_paced_request_sequence(tmp_path: Path
 
 
 async def test_two_stdio_servers_share_pace_and_pause(tmp_path: Path) -> None:
-    """Each stdio client starts its own process; together they act as one client."""
     interval = 0.4
     request_log = tmp_path / "requests.log"
     env = {
@@ -230,7 +217,6 @@ def test_http_on_loopback_rejects_foreign_host_headers(tmp_path: Path) -> None:
 
 
 def test_http_behind_a_proxy_accepts_its_configured_host_and_origin(tmp_path: Path) -> None:
-    """The reverse-proxy settings from docs/architecture.md."""
     env = {
         "FASTMCP_HTTP_ALLOWED_HOSTS": '["mcp.example.com"]',
         "FASTMCP_HTTP_ALLOWED_ORIGINS": '["https://app.example.com"]',
@@ -257,7 +243,6 @@ def test_http_on_loopback_rejects_foreign_origin_headers(tmp_path: Path) -> None
 
 @pytest.mark.parametrize("level", ["INFO", "DEBUG"])
 async def test_arguments_never_reach_the_logs(tmp_path: Path, level: str) -> None:
-    """Looked-up codes and names stay out of stderr, and httpx logs no request lines."""
     name, code, bad_code, kwalificatie = "Zqxvbnmtestnaam", "01999876", "86420X", "9753"
     async with stdio_client(tmp_path, [*MOCK, "--log-level", level]) as (client, errlog):
         await client.call_tool("agb_search_zorgverleners", {"query": name})
@@ -276,8 +261,7 @@ async def test_arguments_never_reach_the_logs(tmp_path: Path, level: str) -> Non
 
 
 async def test_unmocked_stdio_startup_speaks_only_mcp_on_stdout(tmp_path: Path) -> None:
-    """The unmocked server starts on real defaults, does no network I/O at startup
-    and logs to stderr; any stray stdout line would break the handshake."""
+    """No network I/O at startup, and any stray stdout line would break the handshake."""
     args = [sys.executable, "-m", "vektis_mcp"]
     async with stdio_client(tmp_path, args) as (client, errlog):
         tools = await client.list_tools()

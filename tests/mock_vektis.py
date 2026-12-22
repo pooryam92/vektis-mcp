@@ -1,23 +1,20 @@
-"""Run the real CLI with Vektis replaced by the test fixtures. Checkout only.
+"""The real CLI with Vektis replaced by the test fixtures; never reaches the live site.
 
     uv run python -m tests.mock_vektis                        # stdio
     uv run python -m tests.mock_vektis --transport streamable-http --port 8000
 
-Every source request is answered from `tests/fixtures/agb/`; a request no
-fixture covers fails loudly, and nothing ever reaches the live site. Pacing is
-off unless VEKTIS_REQUEST_INTERVAL_SECONDS is set, and the fetch time is frozen
-so responses are reproducible. Set VEKTIS_MOCK_REQUEST_LOG to a file path to
-record the monotonic start time of every source request, and
-VEKTIS_MOCK_PACING_FILE to share pacing between mock processes through that file.
+Pacing is off unless VEKTIS_REQUEST_INTERVAL_SECONDS is set; the fetch time is frozen.
+VEKTIS_MOCK_REQUEST_LOG records each request's monotonic start time in that file, and
+VEKTIS_MOCK_PACING_FILE shares pacing between mock processes.
 
 Codes served:
 
 * zorgverlener 01999001 (active), 01999009 (ended)
-* onderneming 01999100, and 01999001 so that an untyped lookup of 01999001 is ambiguous
+* onderneming 01999100, and 01999001 so that an untyped lookup of it is ambiguous
 * vestiging 71999001
 * zorgverlener 01999606 (blocked page), 01999503 (HTTP 503), 01999200 (unparseable page)
-* any other record URL is the rendered 404, so the record is not found
-* searches return the zorgverlener or organisatie results fixture for their side
+* any other record URL is the rendered 404
+* searches return the results fixture for their side
 """
 
 from __future__ import annotations
@@ -47,7 +44,7 @@ logger = logging.getLogger("vektis_mcp.mock")
 
 
 class UnmockedRequest(RuntimeError):
-    """A source request that no fixture answers."""
+    pass
 
 
 def _fixture(name: str) -> str:
@@ -72,8 +69,6 @@ RECORD_PREFIXES = tuple(f"{RECORD_BASE}{kind}-" for kind in ("zorgverlener", "on
 
 
 class FixtureRouter:
-    """An `httpx.MockTransport` handler that serves the fixtures."""
-
     def __init__(self, request_log: Path | None = None) -> None:
         self._form = _fixture("search_form.html")
         self._results = {
@@ -111,7 +106,6 @@ class FixtureRouter:
 
 
 def install() -> None:
-    """Point the server at the fixtures with pacing off and the fetch time frozen."""
     os.environ.setdefault("VEKTIS_REQUEST_INTERVAL_SECONDS", "0")
     log_path = os.environ.get(REQUEST_LOG_VAR)
     router = FixtureRouter(Path(log_path) if log_path else None)

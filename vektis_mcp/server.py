@@ -1,8 +1,4 @@
-"""The public MCP surface: tool schemas (the contract in docs/tools.md), input
-normalization and error translation. Settings, the pacer, the client and the
-service are built in the lifespan, never at import time, so importing this
-module never touches the network.
-"""
+"""The public MCP surface (contract: docs/tools.md): schemas, input cleanup, error translation."""
 
 from __future__ import annotations
 
@@ -49,7 +45,6 @@ from .text import drop_format_chars
 
 logger = logging.getLogger("vektis_mcp.server")
 
-#: Prefix for source-side failures, so a client can tell them apart without parsing prose.
 _ERROR_CATEGORY = {
     SourceUnavailable: "source_unavailable",
     SourceBlocked: "source_blocked",
@@ -59,14 +54,12 @@ _ERROR_CATEGORY = {
 
 @dataclass(frozen=True)
 class AppContext:
-    """What one server process shares across every tool call."""
-
     settings: Settings
     pacer: Pacer
     service: AgbService
 
 
-#: Test seam: an `httpx` transport and fetch clock the lifespan hands to the client. None in production.
+#: Test seam; None in production.
 _transport_override: httpx.AsyncBaseTransport | None = None
 _now_override: Callable[[], datetime] | None = None
 _pacing_file_override: Path | None = None
@@ -78,10 +71,9 @@ def configure(
     now: Callable[[], datetime] | None = None,
     pacing_file: Path | None = None,
 ) -> None:
-    """Install (or clear) the HTTP transport, fetch clock and pacing file the next lifespan will use.
+    """Set or clear the test transport, clock and pacing file for the next lifespan.
 
-    With a transport and no pacing file, pacing stays inside the process, so
-    tests never touch the user's real pacing file.
+    A transport without a pacing file keeps tests off the user's real one.
     """
     global _transport_override, _now_override, _pacing_file_override
     _transport_override = transport
@@ -92,12 +84,15 @@ def configure(
 def _build_pacer(settings: Settings) -> Pacer:
     if _transport_override is not None and _pacing_file_override is None:
         return Pacer.from_settings(settings)
-    return SharedPacer(settings.request_interval_seconds, _pacing_file_override or default_state_path())
+    return SharedPacer(
+        settings.request_interval_seconds,
+        _pacing_file_override or default_state_path(),
+        max_wait_seconds=settings.tool_deadline_seconds,
+    )
 
 
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
-    """Build settings, the pacer and the service once per server, shared by every session. No I/O."""
     settings = Settings.from_env()
     pacer = _build_pacer(settings)
     service = AgbService(AgbClient(settings, pacer, transport=_transport_override, now=_now_override))
@@ -121,7 +116,7 @@ def _package_version() -> str:
         return "0+unknown"
 
 
-#: Plain wording for schema failures, replacing pydantic's regex and URL.
+#: Replaces pydantic's regex and URL in schema failures.
 _ARGUMENT_HINTS = {
     "agbcode": "must be exactly eight digits, leading zeros included, e.g. '01000451'",
     "postcode": "needs four digits, optionally followed by two letters, e.g. '9403' or '9403AA'",
@@ -133,7 +128,6 @@ _HINTED_ERROR_TYPES = frozenset({"string_pattern_mismatch", "string_too_short"})
 
 
 def _plain_validation_message(tool: str, error: PydanticValidationError) -> str:
-    """One readable line per invalid argument, without regexes or URLs."""
     problems: list[str] = []
     for item in error.errors(include_url=False):
         loc = ".".join(str(part) for part in item["loc"]) or "arguments"
@@ -149,8 +143,6 @@ def _plain_validation_message(tool: str, error: PydanticValidationError) -> str:
 
 
 class PlainValidationErrors(Middleware):
-    """Rewrite argument-validation failures into plain messages; every other error passes through."""
-
     async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
         try:
             return await call_next(context)
@@ -162,13 +154,10 @@ class PlainValidationErrors(Middleware):
 
 
 def _visible(value: object) -> object:
-    """Strip pasted invisible characters before a schema pattern sees the value."""
     return drop_format_chars(value) if isinstance(value, str) else value
 
 
-#: Patterned strings, checked only after zero-width spaces, BOMs and other
-#: invisible format characters are dropped. The pattern sits inside the type,
-#: ahead of the validator, so it stays in the published JSON schema.
+#: The pattern sits inside the type, ahead of the cleanup validator, so it stays in the JSON schema.
 PostcodeStr = Annotated[str, Field(pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$"), BeforeValidator(_visible)]
 KvknummerStr = Annotated[str, Field(pattern=r"^[0-9]{1,12}$"), BeforeValidator(_visible)]
 AgbcodeStr = Annotated[str, Field(pattern=r"^[0-9]{8}$"), BeforeValidator(_visible)]
@@ -207,11 +196,7 @@ def _service(ctx: Context) -> AgbService:
 
 @contextmanager
 def _translated_errors(error: type[ToolError | ResourceError] = ToolError) -> Iterator[None]:
-    """Turn expected failures into errors whose message reaches the client even when details are masked.
-
-    Bad input keeps its message; source failures get a category prefix. Never an
-    empty result or a `not_found` record.
-    """
+    """Keep expected failure messages visible despite masked details."""
     try:
         yield
     except InvalidInput as exc:
@@ -291,6 +276,8 @@ async def agb_search_organisaties(
     Results include record_type and an address when available, but no KvK-nummer,
     telefoon or e-mail: read those with agb_get_record (KvK-nummer is in the
     erkenningen section as 'Inschrijving handelsregister'; telefoon and e-mail in contact).
+    A practice is often listed twice, as onderneming and as vestiging, so results and
+    source_total count records, not practices.
     Ended records are hidden unless include_ended is true; ended_hidden counts them.
     """
     with _translated_errors():

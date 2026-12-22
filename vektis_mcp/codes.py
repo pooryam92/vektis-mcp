@@ -1,8 +1,6 @@
-"""Static code tables scraped from the AGB-register search form.
+"""Code tables generated from the search form's `qualifications` JSON (data/codes.json).
 
-The form embeds a `qualifications` JSON blob keyed by side and zorgsoort; this
-module is generated from it (see data/codes.json). Regenerate when Vektis adds a
-zorgsoort.
+Regenerate when Vektis adds a zorgsoort.
 """
 
 from __future__ import annotations
@@ -128,6 +126,7 @@ ZORGSOORT_ZORGVERLENER_DESC = (
 
 ZORGSOORT_ORGANISATIE_DESC = (
     "Two-digit zorgsoort code. Omit for all. "
+    "Dentist practices are split over 12 and 38: search both. "
     "01 Huisartsen | 02 Apothekers | 03 Medisch Specialisten | 04 Fysiotherapeuten | 05 Logopedisten | 06 Ziekenhuizen | 07 Oefentherapeuten | 08 Verloskundigen | 11 Tandarts - Specialisten (Mondziekten en Kaakchirurgie) | 12 Tandartsen | 13 Tandarts - Specialisten (Dento-Maxillaire Orthopedie) | 14 Bedrijfsartsen | 17 Rechtspersonen | 18 Dialyse Centra | 19 Audiologische Centra | 20 Radiotherapeutische Centra | 21 Dienstenstructuren (ANW-Diensten) | 22 Zelfstandige Behandelcentra | 23 Instellingen voor Revalidatiedagbehandeling | 24 Dietisten | 25 Instellingen voor Psychiatrische Deeltijdbehandeling | 26 Podotherapeuten | 30 Instellingen voor Verstandelijk Gehandicapten | 31 Bloedbanken | 32 GGD | 33 Kraamzorg | 34 Trombosediensten | 35 Instellingen voor Visueel Gehandicapten | 36 Ambulancediensten | 37 Gezondheidscentra | 38 Tandheelkundige Centra | 39 Instellingen voor Jeugdtandverzorging | 40 Instellingen voor Auditief Gehandicapten | 41 ZZP-ers in wijkverpleging/ PGB aanbieders / Beheerstichtingen | 42 Verzorgingshuizen | 43 Beheerstichtingen Verzorgingstehuizen | 44 Optometristen | 45 Verpleeginrichtingen voor Somatische Ziekten | 46 Verpleeginrichtingen voor Psycho-Geriatrische Patienten | 47 Gecombineerde Verpleeginrichtingen | 48 Overige Instellingen | 49 Abortusklinieken | 50 Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab | 51 Klinisch-Genetische Centra | 52 Eurotransplant | 53 Diverse Samenwerkingsverbanden | 54 GGZ Instellingen (PUK/PAAZ) | 56 Consultatiebureaus voor Alcohol en Drugs | 58 Centrale Post Ambulancediensten - CPA | 60 Instellingen voor Dagverpleging voor Ouderen | 61 Beheerstichtingen Dagverblijven | 65 Gezinsvervangende Tehuizen | 66 Koepels en Beheerstichtingen WLZ | 67 Netwerk organisaties | 70 Kinderdagverblijven | 72 RIBW | 73 WLZ Gecombineerd | 74 Arbodiensten | 75 Thuiszorginstellingen | 76 Leveranciers Hulpmiddelen | 78 Sociaal Pedagogische Diensten | 79 RIAGG | 84 Overige Artsen | 85 Taxivervoerders | 87 Mondhygienisten | 88 Ergotherapeuten | 89 Schoonheidsspecialisten | 90 Overige therapeuten en Complementair en Aanvullende zorg | 91 Verpleegkundigen | 93 Tandtechnici / Tandprothetici | 94 Psychologische Zorgverleners | 96 Pedicuren | 98 Declaranten/Servicebureaus/Zorgverzekeraars"
 )
 
@@ -139,7 +138,6 @@ def load_codes() -> dict:
 
 
 def side_codes(entity_kind: Side) -> dict:
-    """The zorgsoort table for one side, in source order."""
     try:
         return load_codes()[entity_kind]
     except KeyError:
@@ -147,7 +145,6 @@ def side_codes(entity_kind: Side) -> dict:
 
 
 def validate_zorgsoort(entity_kind: Side, zorgsoort: str | None) -> str | None:
-    """Return the zorgsoort unchanged, or None; raise when the side does not have it."""
     if zorgsoort is None:
         return None
     table = side_codes(entity_kind)
@@ -159,11 +156,7 @@ def validate_zorgsoort(entity_kind: Side, zorgsoort: str | None) -> str | None:
 def validate_kwalificaties(
     entity_kind: Side, zorgsoort: str | None, kwalificaties: Sequence[str] | None
 ) -> tuple[str, ...]:
-    """Clean a kwalificatie list: trimmed, deduplicated in order, known on this side.
-
-    With a zorgsoort, every code must belong to it. An empty or missing list is no
-    criterion at all.
-    """
+    """Trim and dedupe in order; an empty list is no criterion."""
     if not kwalificaties:
         return ()
     table = side_codes(entity_kind)
@@ -187,12 +180,6 @@ def validate_kwalificaties(
 
 
 def lookup_codes(entity_kind: Side, zorgsoort: str | None, query: str | None) -> CodeLookupResponse:
-    """List or search zorgsoorten and kwalificaties for one side of the register.
-
-    No filters lists zorgsoorten; a zorgsoort lists its kwalificaties; a query alone
-    searches both levels; both searches kwalificaties under that zorgsoort. Matching is
-    a casefolded substring of the code or the naam.
-    """
     table = side_codes(entity_kind)
     validate_zorgsoort(entity_kind, zorgsoort)
     needle = drop_format_chars(query or "").strip().casefold() or None
@@ -211,7 +198,6 @@ def lookup_codes(entity_kind: Side, zorgsoort: str | None, query: str | None) ->
 
 
 def _kwalificatie_matches(zorgsoort: str, entry: dict, needle: str | None) -> list[CodeMatch]:
-    """Kwalificaties of one zorgsoort, optionally narrowed to a casefolded substring."""
     return [
         CodeMatch(kind="kwalificatie", code=code, naam=naam, parent_code=zorgsoort)
         for code, naam in entry["kwalificaties"].items()

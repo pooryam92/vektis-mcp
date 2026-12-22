@@ -1,5 +1,3 @@
-"""Code table lookup and input validation."""
-
 from __future__ import annotations
 
 import pytest

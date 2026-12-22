@@ -1,5 +1,3 @@
-"""CLI argument parsing. The server itself is never started here."""
-
 from __future__ import annotations
 
 import logging
@@ -10,13 +8,11 @@ import pytest
 
 from vektis_mcp.cli import build_parser, main
 
-#: The root logger and those `_quiet_third_party_logs` touches.
 TOUCHED_LOGGERS = ("", "httpx", "httpcore", "fastmcp", "mcp")
 
 
 @pytest.fixture
 def isolated_logging() -> Iterator[None]:
-    """Restore the loggers main() reconfigures."""
     saved = [
         (log, log.level, log.handlers[:], log.propagate)
         for log in (logging.getLogger(name) for name in TOUCHED_LOGGERS)
@@ -98,7 +94,6 @@ def test_streamable_http_passes_bind_address_and_path(monkeypatch: pytest.Monkey
 def test_fastmcp_logs_go_through_the_root_handler_and_never_below_info(
     monkeypatch: pytest.MonkeyPatch, isolated_logging: None
 ) -> None:
-    """FastMCP and the MCP SDK log tool arguments at DEBUG."""
     from vektis_mcp import server
 
     monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: None)
@@ -113,7 +108,6 @@ def test_fastmcp_logs_go_through_the_root_handler_and_never_below_info(
 
 
 def test_httpx_request_lines_are_kept_out_of_info_logs(monkeypatch: pytest.MonkeyPatch, isolated_logging: None) -> None:
-    """httpx logs full URLs (and so AGB-codes) at INFO; the CLI silences that."""
     from vektis_mcp import server
 
     monkeypatch.setattr(server.mcp, "run", lambda transport, **kwargs: None)
@@ -130,8 +124,7 @@ def test_bad_settings_fail_before_any_transport_starts(
     isolated_logging: None,
     transport: str,
 ) -> None:
-    """One line on stderr and a non-zero exit, on both transports: the HTTP
-    server must not come up and answer `initialize` with bad settings."""
+    """The HTTP server must not come up and answer `initialize` with bad settings."""
     from vektis_mcp import server
 
     calls: list[str] = []

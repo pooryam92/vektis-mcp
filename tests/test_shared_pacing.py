@@ -1,5 +1,3 @@
-"""The pacing file shared by all server processes, on a fake clock."""
-
 from __future__ import annotations
 
 import asyncio
@@ -9,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from vektis_mcp import server
 from vektis_mcp.agb import shared_pacing
 from vektis_mcp.agb.client import AgbClient
 from vektis_mcp.agb.errors import SourceBlocked, SourceUnavailable
@@ -150,6 +149,75 @@ async def test_without_a_usable_file_the_limits_still_hold_in_the_process(tmp_pa
         await shared.wait()
 
 
+async def test_a_small_clock_step_back_keeps_the_pause_and_does_not_lock_the_server_out(
+    path: Path, time: FakeTime
+) -> None:
+    shared = pacer(path, time)
+    await shared.pause()
+    time.now -= 30
+    with pytest.raises(SourceBlocked):
+        await shared.wait()
+
+    time.now += BLOCK_PAUSE_SECONDS + 30
+    await shared.wait()
+    time.now -= 300
+    await shared.wait(5)
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs a device that refuses writes")
+async def test_a_failed_write_keeps_pace_and_pause_in_the_process(
+    path: Path, time: FakeTime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk: the file reads, but nothing can be saved."""
+    real_open = shared_pacing._open
+    monkeypatch.setattr(shared_pacing, "_open", lambda _: real_open(Path("/dev/full")))
+    monkeypatch.setattr(shared_pacing, "_read", lambda _: shared_pacing._State())
+    shared = pacer(path, time)
+    began = time.now
+
+    await shared.wait()
+    await shared.wait()
+    assert time.now - began == pytest.approx(1.0)
+
+    await shared.pause()
+    with pytest.raises(SourceBlocked):
+        await shared.wait()
+
+
+async def test_a_pause_that_could_not_be_saved_survives_the_next_read(
+    path: Path, time: FakeTime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shared_pacing, "LOCK_TIMEOUT_SECONDS", 0.05)
+    shared = pacer(path, time)
+    async with pacer(path, time)._locked_state():
+        await shared.pause()
+
+    with pytest.raises(SourceBlocked):
+        await shared.wait()
+    # That refused call also saved the pause for the other processes.
+    with pytest.raises(SourceBlocked):
+        await pacer(path, time).wait()
+
+
+async def test_a_pause_from_before_a_clock_step_does_not_erase_a_newer_one(path: Path, time: FakeTime) -> None:
+    one, two = pacer(path, time), pacer(path, time)
+    await one.pause()
+    time.now -= 3600
+    await two.pause()
+
+    with pytest.raises(SourceBlocked):
+        await one.wait()
+
+
+async def test_a_longer_old_file_leaves_no_bytes_behind(path: Path, time: FakeTime) -> None:
+    path.parent.mkdir()
+    path.write_text(json.dumps({"last_start": 0.0, "paused_until": 0.0, "old": "x" * 200}))
+
+    await pacer(path, time).wait()
+
+    assert json.loads(path.read_text()) == {"last_start": time.now, "paused_until": 0.0}
+
+
 async def test_a_file_that_stays_locked_does_not_hang_the_server(
     path: Path, time: FakeTime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -160,3 +228,12 @@ async def test_a_file_that_stays_locked_does_not_hang_the_server(
 
 def test_the_default_file_is_in_the_user_cache_folder() -> None:
     assert default_state_path().parts[-2:] == ("vektis-mcp", "pacing.json")
+
+
+def test_the_server_allows_slots_as_far_ahead_as_its_deadline(path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(server, "_pacing_file_override", path)
+
+    built = server._build_pacer(Settings(tool_deadline_seconds=120))
+
+    assert isinstance(built, SharedPacer)
+    assert built._max_wait == 120

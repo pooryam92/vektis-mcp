@@ -1,5 +1,3 @@
-"""Command line entry point. Stdio by default; Streamable HTTP on request."""
-
 from __future__ import annotations
 
 import argparse
@@ -10,7 +8,6 @@ LOG_LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Parser for the vektis-mcp console script."""
     parser = argparse.ArgumentParser(prog="vektis-mcp", description="MCP server for the public Vektis AGB-register.")
     parser.add_argument(
         "--transport",
@@ -30,17 +27,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-#: Same status argparse uses for bad usage.
+#: argparse's status for bad usage.
 CONFIG_ERROR_EXIT = 2
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Validate settings, configure stderr logging, then run the server.
-
-    Settings are checked before either transport starts, so a bad ``VEKTIS_*``
-    value is one line on stderr instead of a traceback or a server that fails
-    every session.
-    """
+    """Check settings first, so a bad ``VEKTIS_*`` value is one line on stderr, not a traceback."""
     args = build_parser().parse_args(argv)
 
     from .settings import Settings
@@ -51,7 +43,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"vektis-mcp: configuration error: {exc}", file=sys.stderr)
         return CONFIG_ERROR_EXIT
 
-    # stdout carries MCP protocol messages on stdio, so every log line goes to stderr.
+    # On stdio, stdout carries the protocol: log to stderr only.
     logging.basicConfig(
         level=args.log_level,
         stream=sys.stderr,
@@ -59,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
         force=True,
     )
 
-    from . import server  # imported late so stdout stays clean and import errors surface here
+    from . import server  # Imported late so stdout stays clean and import errors surface here.
 
     _quiet_third_party_logs()
 
@@ -72,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             port=args.port,
             path="/mcp",
             show_banner=False,
-            # No log_config: uvicorn's records go through the root handler on stderr.
+            # No log_config: uvicorn logs through the root handler on stderr.
             uvicorn_config={"log_config": None, "log_level": args.log_level.lower()},
         )
     return 0
@@ -81,10 +73,8 @@ def main(argv: list[str] | None = None) -> int:
 def _quiet_third_party_logs() -> None:
     """Keep tool arguments and looked-up codes out of the logs, at every level.
 
-    httpx logs each request URL at INFO, and FastMCP and the MCP SDK log tool
-    arguments at DEBUG, so those stay at WARNING and INFO; the client logs its own
-    redacted request lines. FastMCP also installs its own handler on import, which
-    is removed so its records use the root handler on stderr.
+    httpx logs request URLs at INFO; FastMCP and the MCP SDK log arguments at DEBUG.
+    FastMCP's own handler, installed on import, is removed so stderr stays ours.
     """
     for name in ("httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)

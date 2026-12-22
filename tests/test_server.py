@@ -1,13 +1,3 @@
-"""The real FastMCP server, exercised through real MCP sessions.
-
-These tests start `vektis_mcp.server.mcp` itself — lifespan, tool schemas, error
-translation and all — and talk to it through FastMCP's in-memory client. The
-only fake is the `httpx` transport the lifespan picks up from
-`server.configure()`, so the source client, pacer and parsers are the
-production ones. The stdio and HTTP transports are covered in
-`test_transports.py`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -42,8 +32,7 @@ RECORD_NOT_FOUND = fixture("record_not_found.html")
 ZV_CODE = "01999001"
 RECORD_BASE = "https://www.vektis.nl/agb-register/"
 
-#: The public input schemas. Hardcoded on purpose: these property names are the
-#: contract an MCP client sees, so a refactor must not quietly rename one.
+#: Hardcoded on purpose: a refactor must not quietly rename a public property.
 EXPECTED_PROPERTIES = {
     "agb_search_zorgverleners": ["include_ended", "kwalificaties", "limit", "query", "zorgsoort"],
     "agb_search_organisaties": [
@@ -63,13 +52,10 @@ EXPECTED_PROPERTIES = {
 
 @pytest.fixture(autouse=True)
 def fast_pacing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Drop the inter-request pacing: the mock transport needs no politeness."""
     monkeypatch.setenv("VEKTIS_REQUEST_INTERVAL_SECONDS", "0")
 
 
 def searching(results_html: str):
-    """The verified live search flow, over the mock transport."""
-
     def handler(request: httpx.Request) -> httpx.Response:
         url = str(request.url)
         if request.method == "GET" and url == FORM_URL:
@@ -84,8 +70,6 @@ def searching(results_html: str):
 
 
 def records(pages: dict[str, tuple[int, str]]):
-    """Serve detail pages by URL; anything unlisted is the rendered 404."""
-
     def handler(request: httpx.Request) -> httpx.Response:
         status, html = pages.get(str(request.url), (404, RECORD_NOT_FOUND))
         return httpx.Response(status, html=html)
@@ -99,11 +83,6 @@ def no_network(request: httpx.Request) -> httpx.Response:
 
 @asynccontextmanager
 async def connected(handler=no_network) -> AsyncIterator[Client]:
-    """An initialized MCP session against the real server over in-memory streams.
-
-    `server.configure` is the documented test seam: it parks an `httpx` transport
-    that the next lifespan hands to its `AgbClient`.
-    """
     server.configure(httpx.MockTransport(handler))
     try:
         async with Client(server.mcp) as client:
@@ -120,9 +99,6 @@ def text_of(result: CallToolResult) -> str:
     return "\n".join(block.text for block in result.content if block.type == "text")
 
 
-# --- discovery ---------------------------------------------------------------
-
-
 async def test_list_tools_keeps_the_published_schemas() -> None:
     async with connected() as client:
         tools = await client.list_tools()
@@ -130,7 +106,6 @@ async def test_list_tools_keeps_the_published_schemas() -> None:
     assert [tool.name for tool in tools] == list(EXPECTED_PROPERTIES)
     for tool in tools:
         assert sorted(tool.input_schema["properties"]) == EXPECTED_PROPERTIES[tool.name], tool.name
-        # The injected Context parameter must never leak into the schema.
         assert "ctx" not in tool.input_schema["properties"]
     required = {tool.name: tool.input_schema.get("required") for tool in tools}
     assert required == {
@@ -227,15 +202,11 @@ async def test_other_argument_errors_drop_the_pydantic_url() -> None:
 
 
 async def test_unknown_arguments_are_rejected_plainly() -> None:
-    """A misspelled argument is an error, not silently dropped."""
     async with connected() as client:  # no request may be made for bad input
         result = await call(client, "agb_get_record", {"agbcode": ZV_CODE, "record_typ": "zorgverlener"})
 
     assert result.is_error is True
     assert text_of(result) == "Invalid arguments for agb_get_record: record_typ: Unexpected keyword argument"
-
-
-# --- search ------------------------------------------------------------------
 
 
 async def test_search_zorgverleners_returns_structured_content() -> None:
@@ -251,7 +222,6 @@ async def test_search_zorgverleners_returns_structured_content() -> None:
     assert response.applied_filters.query == "01999"
     assert response.applied_filters.kwalificaties is None
     assert response.ended_hidden == 2
-    # People search takes no location filters, so it does not echo them.
     assert set(result.structured_content["applied_filters"]) == {
         "query",
         "zorgsoort",
@@ -272,7 +242,6 @@ async def test_search_organisaties_accepts_location_filters() -> None:
 
 
 async def test_pasted_invisible_characters_pass_the_schema_patterns() -> None:
-    """A zero-width space or BOM copied along with a code is dropped before the pattern check."""
     html = fixture("search_results_organisatie.html")
     async with connected(searching(html)) as client:
         search = await call(
@@ -324,7 +293,6 @@ async def test_source_failure_is_a_tool_error_not_an_empty_result() -> None:
 
 
 async def test_vektis_block_page_is_source_blocked_not_a_parse_error() -> None:
-    """Vektis serves 'foutcode 606' with HTTP 200 to a blocked IP."""
     blocked = fixture("blocked_606.html")
     requests: list[str] = []
 
@@ -340,12 +308,10 @@ async def test_vektis_block_page_is_source_blocked_not_a_parse_error() -> None:
         assert result.is_error is True
         assert "source_blocked: " in text_of(result)
         assert "parse_error" not in text_of(result)
-    # A block is never retried, and get_record stops probing.
     assert len(requests) == 2
 
 
 async def test_source_side_validation_reaches_the_client_as_an_input_error() -> None:
-    """Live 2026-12-19: Vektis bounces a plaats with an apostrophe back to the form."""
     form_gets = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -371,9 +337,6 @@ async def test_unparseable_page_is_a_tool_error() -> None:
 
     assert result.is_error is True
     assert "parse_error" in text_of(result)
-
-
-# --- get_record --------------------------------------------------------------
 
 
 async def test_get_record_found() -> None:
@@ -485,9 +448,6 @@ async def test_get_record_vestiging_resolves_from_the_slug_url() -> None:
     assert response.record.agbcode == code
 
 
-# --- lookup and resource -----------------------------------------------------
-
-
 async def test_lookup_codes_needs_no_network() -> None:
     async with connected() as client:  # any request would fail the test
         listing = await call(client, "agb_lookup_codes", {"entity_kind": "zorgverlener"})
@@ -538,12 +498,7 @@ async def test_codes_resource_rejects_an_unknown_side() -> None:
             await client.read_resource("vektis://codes/ziekenhuis")
 
 
-# --- error masking -----------------------------------------------------------
-
-
 async def test_unexpected_exceptions_are_masked(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only reviewed messages reach the client; a bug's details stay on the server."""
-
     def broken(*args: object) -> None:
         raise RuntimeError("internal detail 7f3a")
 

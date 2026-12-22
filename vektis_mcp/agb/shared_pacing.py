@@ -1,9 +1,7 @@
-"""Pacing shared by every server process of one user on one machine.
+"""Pacing shared by every server process of one user.
 
-Each stdio client starts its own server, so a per-process pacer multiplies the
-request rate by the number of clients. This pacer keeps its schedule in one
-small locked file: the last request time and, after a block, the time until which
-nobody sends anything. The file holds timestamps only, never what was looked up.
+Each stdio client starts its own server, which would multiply the request rate, so the
+schedule lives in a locked file. It holds timestamps only.
 """
 
 from __future__ import annotations
@@ -26,17 +24,15 @@ from .pacing import Clock, Pacer, Sleep
 
 logger = logging.getLogger("vektis_mcp.agb.pacing")
 
-#: How long every process stays silent after Vektis blocked one of them.
 BLOCK_PAUSE_SECONDS = 1800.0
-#: The file is held for milliseconds; past this something is wrong with it.
+#: The file is held for milliseconds; longer means something is wrong.
 LOCK_TIMEOUT_SECONDS = 2.0
 LOCK_POLL_SECONDS = 0.01
-#: A stored time further ahead than this means the system clock was set back.
-MAX_AHEAD_SECONDS = 600.0
+#: Slack for a system clock set back a little.
+CLOCK_STEP_SECONDS = 600.0
 
 
 def default_state_path() -> Path:
-    """The pacing file in the user's cache folder."""
     if sys.platform == "win32":
         base = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
     elif sys.platform == "darwin":
@@ -55,12 +51,7 @@ class _State:
 
 
 class SharedPacer(Pacer):
-    """A `Pacer` whose schedule lives in a file all server processes use.
-
-    A caller claims the next free slot under the file lock and then sleeps
-    without it. When the file cannot be used, the same limits apply to this
-    process alone.
-    """
+    """A `Pacer` with a shared schedule; without a usable file, limits hold per process."""
 
     def __init__(
         self,
@@ -69,15 +60,17 @@ class SharedPacer(Pacer):
         clock: Clock = time.monotonic,
         sleep: Sleep = asyncio.sleep,
         wall_clock: Clock = time.time,
+        max_wait_seconds: float = 60.0,
     ) -> None:
         super().__init__(interval_seconds, clock=clock, sleep=sleep)
         self._path = path
         self._wall_clock = wall_clock
+        #: No caller waits longer, so a slot further ahead means the clock was set back.
+        self._max_wait = max_wait_seconds
         self._state = _State()
         self._warned = False
 
     async def wait(self, budget: float = math.inf) -> None:
-        """Claim the next slot and sleep until it, or raise when `budget` seconds is too short."""
         async with self._locked_state() as state:
             now = self._wall_clock()
             self._raise_if_paused(state, now)
@@ -96,7 +89,6 @@ class SharedPacer(Pacer):
                 self._raise_if_paused(state, self._wall_clock())
 
     async def pause(self) -> None:
-        """Stop all processes from sending requests for a while, after a block."""
         async with self._locked_state() as state:
             state.paused_until = self._wall_clock() + BLOCK_PAUSE_SECONDS
         logger.warning("event=paused seconds=%.0f", BLOCK_PAUSE_SECONDS)
@@ -112,25 +104,32 @@ class SharedPacer(Pacer):
 
     @contextlib.asynccontextmanager
     async def _locked_state(self) -> AsyncIterator[_State]:
-        """The current state, saved again when the block ends without an error."""
+        """The state, saved afterwards even if the caller is refused."""
         try:
             handle = await self._open_locked()
         except OSError as exc:
             self._warn(exc)
-            _prune(self._state, self._wall_clock())
+            self._prune(self._state)
             yield self._state
             return
-        with handle:  # closing the file releases the lock
+        with handle:  # closing releases the lock
+            self._prune(self._state)
             try:
-                self._state = _read(handle)
+                stored = _read(handle)
             except OSError as exc:
                 self._warn(exc)
-            _prune(self._state, self._wall_clock())
-            yield self._state
+            else:
+                # Pruned apart, so a stale time cannot win. What was not saved earlier still counts.
+                self._prune(stored)
+                self._state.last_start = max(self._state.last_start, stored.last_start)
+                self._state.paused_until = max(self._state.paused_until, stored.paused_until)
             try:
-                _write(handle, self._state)
-            except OSError as exc:
-                self._warn(exc)
+                yield self._state
+            finally:
+                try:
+                    _write(handle, self._state)
+                except OSError as exc:
+                    self._warn(exc)
 
     async def _open_locked(self) -> IO[bytes]:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +144,15 @@ class SharedPacer(Pacer):
             handle.close()
             raise
         return handle
+
+    def _prune(self, state: _State) -> None:
+        """Drop an expired pause, and times too far ahead (clock set back)."""
+        now = self._wall_clock()
+        if state.last_start > now + self._max_wait:
+            state.last_start = 0.0
+        if not now < state.paused_until <= now + BLOCK_PAUSE_SECONDS + CLOCK_STEP_SECONDS:
+            state.paused_until = 0.0
+        state.paused_until = min(state.paused_until, now + BLOCK_PAUSE_SECONDS)
 
     def _warn(self, exc: OSError) -> None:
         if not self._warned:
@@ -174,12 +182,15 @@ else:
 
 
 def _open(path: Path) -> IO[bytes]:
-    """Open for reading and writing, creating the file but never truncating it."""
-    return open(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+b")
+    """Create without truncating.
+
+    Unbuffered, so a failed write raises at the write, not again on close.
+    """
+    return open(os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+b", buffering=0)
 
 
 def _read(handle: IO[bytes]) -> _State:
-    """The stored state; an empty or damaged file counts as no history."""
+    """An empty or damaged file counts as no history."""
     handle.seek(0)
     try:
         raw = json.loads(handle.read())
@@ -194,11 +205,3 @@ def _write(handle: IO[bytes], state: _State) -> None:
     handle.write(json.dumps({"last_start": state.last_start, "paused_until": state.paused_until}).encode())
     handle.truncate()
     handle.flush()
-
-
-def _prune(state: _State, now: float) -> None:
-    """Drop a pause that is over, and times too far ahead to be real (the system clock was set back)."""
-    if state.last_start > now + MAX_AHEAD_SECONDS:
-        state.last_start = 0.0
-    if not now < state.paused_until <= now + BLOCK_PAUSE_SECONDS:
-        state.paused_until = 0.0

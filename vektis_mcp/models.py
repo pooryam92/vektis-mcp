@@ -1,9 +1,3 @@
-"""Pydantic schemas for the Vektis AGB-register MCP tools.
-
-Field names follow the register's own Dutch labels so results map 1:1 onto
-what the site shows.
-"""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -11,17 +5,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-# Which side of the register. `organisatie` is the site's combined
-# `onderneming,vestiging` value.
 Side = Literal["zorgverlener", "organisatie"]
 
-# The three kinds of detail page. `01…` codes are used by both zorgverleners
-# and ondernemingen, so a code alone does not always identify the page.
+# `01…` codes occur for zorgverleners and ondernemingen, so a code alone can be ambiguous.
 RecordType = Literal["zorgverlener", "onderneming", "vestiging"]
 RecordSection = Literal["basisregistratie", "contact", "kwalificaties", "erkenningen", "relaties"]
-
-
-# --- agb_search ------------------------------------------------------------
 
 
 class SearchResult(BaseModel):
@@ -76,9 +64,6 @@ class SearchResponse(BaseModel):
 
 class OrganisatieSearchResponse(SearchResponse):
     applied_filters: OrganisatieFilters
-
-
-# --- agb_get_record --------------------------------------------------------
 
 
 class Period(BaseModel):
@@ -176,9 +161,6 @@ class RecordResponse(BaseModel):
     candidates: list[SearchResult] = Field(
         default_factory=list, description="Alternatives for an ambiguous lookup; retry with record_type."
     )
-
-
-# --- agb_lookup_codes -------------------------------------------------------
 
 
 class CodeMatch(BaseModel):
