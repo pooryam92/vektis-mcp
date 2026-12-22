@@ -16,6 +16,8 @@ registrations. No API key, no account.
 **Voor Nederlandse gebruikers:** zoek zorgverleners, ondernemingen en vestigingen
 in het AGB-register vanuit Claude, Cursor of een andere MCP-client. Stel vragen
 in het Nederlands; de veldnamen in de antwoorden zijn dezelfde als op vektis.nl.
+De stappen voor Claude en Codex vind je in het Nederlands via
+[de pagina van Vektis MCP op Qontex](https://qontex.nl/uitbreiding/vektis-mcp).
 
 ## What you get
 
@@ -41,12 +43,12 @@ flowchart LR
 
 There is no official API, so the server reads the same public pages a browser
 would. Each search or record probe opens a fresh, short-lived HTTP session
-(form, CSRF token, search or detail page), then closes it. All requests from one
-server process go through a single pacer, one request per second by default,
+(form, CSRF token, search or detail page), then closes it. All servers you run on
+one machine share a single pace, one request per second by default,
 and transient failures are retried with backoff within a fixed deadline per
 search or probe. Parsers turn the HTML into typed results and fail loudly on
 pages they do not recognize. When Vektis blocks an IP (its "foutcode 606" page),
-the server reports `source_blocked` and does not retry. Details are in
+the server reports `source_blocked` and pauses for 30 minutes. Details are in
 [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
@@ -54,6 +56,10 @@ the server reports `source_blocked` and does not retry. Details are in
 You need [uv](https://docs.astral.sh/uv/), [git](https://git-scm.com/) and
 internet access. The package is not on PyPI yet, so `uvx` installs it straight
 from GitHub; the first start takes about 20 seconds while uv builds it.
+
+New to adding a local MCP server? Qontex has step-by-step guides for
+[Claude](https://qontex.nl/en/handleidingen/claude/server-op-je-computer) and
+[Codex](https://qontex.nl/en/handleidingen/chatgpt/server-op-je-computer).
 
 **Claude Desktop**: add to `claude_desktop_config.json` and restart.
 
@@ -228,6 +234,7 @@ How the server is built is described in
 MIT for the code, see [LICENSE](LICENSE). The register data belongs to Vektis
 and is subject to the terms of use on vektis.nl.
 
-## More Dutch extensions
+## See also
 
-For more Dutch extensions for your AI, see [qontex.nl](https://qontex.nl).
+Vektis MCP is [listed on Qontex](https://qontex.nl/en/uitbreiding/vektis-mcp),
+where you can find more Dutch extensions for Claude and ChatGPT.
