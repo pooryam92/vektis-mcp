@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 from typing import Annotated, Any
 
 import httpx
@@ -26,7 +27,8 @@ from . import codes
 from .agb.client import AgbClient
 from .agb.errors import InvalidInput, ParseError, SourceBlocked, SourceUnavailable
 from .agb.pacing import Pacer
-from .agb.service import AgbService, build_search_criteria, drop_format_chars
+from .agb.service import AgbService, build_search_criteria
+from .agb.shared_pacing import SharedPacer, default_state_path
 from .codes import (
     ZORGSOORT_ORGANISATIE_DESC,
     ZORGSOORT_ZORGVERLENER_DESC,
@@ -43,6 +45,7 @@ from .models import (
     Side,
 )
 from .settings import Settings
+from .text import drop_format_chars
 
 logger = logging.getLogger("vektis_mcp.server")
 
@@ -66,24 +69,37 @@ class AppContext:
 #: Test seam: an `httpx` transport and fetch clock the lifespan hands to the client. None in production.
 _transport_override: httpx.AsyncBaseTransport | None = None
 _now_override: Callable[[], datetime] | None = None
+_pacing_file_override: Path | None = None
 
 
 def configure(
     transport: httpx.AsyncBaseTransport | None,
     *,
     now: Callable[[], datetime] | None = None,
+    pacing_file: Path | None = None,
 ) -> None:
-    """Install (or clear) the HTTP transport and fetch clock the next lifespan will use."""
-    global _transport_override, _now_override
+    """Install (or clear) the HTTP transport, fetch clock and pacing file the next lifespan will use.
+
+    With a transport and no pacing file, pacing stays inside the process, so
+    tests never touch the user's real pacing file.
+    """
+    global _transport_override, _now_override, _pacing_file_override
     _transport_override = transport
     _now_override = now
+    _pacing_file_override = pacing_file
+
+
+def _build_pacer(settings: Settings) -> Pacer:
+    if _transport_override is not None and _pacing_file_override is None:
+        return Pacer.from_settings(settings)
+    return SharedPacer(settings.request_interval_seconds, _pacing_file_override or default_state_path())
 
 
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
     """Build settings, the pacer and the service once per server, shared by every session. No I/O."""
     settings = Settings.from_env()
-    pacer = Pacer.from_settings(settings)
+    pacer = _build_pacer(settings)
     service = AgbService(AgbClient(settings, pacer, transport=_transport_override, now=_now_override))
     logger.info(
         "event=startup interval=%.2fs timeout=%.0fs deadline=%.0fs retries=%d",

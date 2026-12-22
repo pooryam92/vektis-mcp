@@ -9,7 +9,7 @@ How the server is built and why. For what the tools return, see
 A [FastMCP 4](https://gofastmcp.com) server (`fastmcp>=4.2.10,<5`) exposes four
 AGB tools and one resource template. Stdio is the default transport; Streamable
 HTTP is opt-in. Every network call goes through a small async `httpx` client that opens a fresh,
-transaction-scoped session per call, a process-wide pacer that spaces request
+transaction-scoped session per call, a pacer shared between processes that spaces request
 starts, pure HTML parsers built on `selectolax`, and a service layer that turns
 parsed pages into typed Pydantic responses. There is no database, cache,
 background harvester or browser runtime: each tool call is one live, paced
@@ -35,7 +35,7 @@ flowchart TD
 
 The lifespan runs once per server process. It builds validated `Settings`, one
 `Pacer` and one `AgbService`, and every session shares them, on stdio and on
-HTTP alike, so all sessions of a process draw from one pacing budget. Nothing is
+HTTP alike; the pacer in turn shares its schedule with other server processes. Nothing is
 created at import time, so importing `vektis_mcp.server` never touches the
 network. Tools reach the service through `ctx.lifespan_context`.
 
@@ -54,11 +54,13 @@ vektis_mcp/
   cli.py         # vektis-mcp console script: settings check, stderr logging, transport
   models.py      # public Pydantic response models (Dutch field names, as on the site)
   codes.py       # zorgsoort / kwalificatie tables, validation, lookup
+  text.py        # invisible-character cleanup
   settings.py    # VEKTIS_* environment variables, validated by cli.main() before startup
   data/codes.json
   agb/
     client.py    # AgbClient: paced, bounded, transaction-scoped source access
-    pacing.py    # Pacer: process-wide minimum interval between request starts
+    pacing.py    # Pacer: minimum interval between request starts in one process
+    shared_pacing.py # SharedPacer: the same across processes, plus the cap and the pause
     parsers.py   # parse_search, parse_record_identity, parse_record
     service.py   # AgbService: search and get_record orchestration
     slugs.py     # vestiging URL slug = hex(base64(code))
@@ -156,9 +158,14 @@ bundled JSON, extracted from the search form's inline qualification table.
 
 ## Pacing, retries, errors
 
-- **Pacer**: one per process. An asyncio lock is held only while the next start
-  time is computed and waited for, so a slow response never blocks other callers
-  past the interval. Applies to every request, including redirects and probes.
+- **Pacer**: one schedule for all server processes of a user on a machine, since
+  every stdio client starts its own process. `SharedPacer` keeps recent request
+  times in `pacing.json` in the user's cache folder (timestamps only). A caller
+  claims the next slot under a file lock and sleeps without it, so a slow
+  response never blocks others. Slots are at least the interval apart and at most
+  60 per 10 minutes; a slot that would fall past the deadline is refused at once
+  as `SourceUnavailable`. Applies to every request, including redirects and
+  probes. If the file cannot be used, the same limits hold per process.
 - **Transactions**: every search or fetch opens its own `httpx.AsyncClient` with
   `follow_redirects=False`, closed on success, failure and cancellation. Cookies
   and the CSRF token never outlive the call. Redirects are followed by hand, at
@@ -176,7 +183,9 @@ bundled JSON, extracted from the search form's inline qualification table.
   inside its own `VEKTIS_TOOL_DEADLINE_SECONDS`; `agb_get_record` without
   `record_type` runs up to four probes.
 - **Blocks**: any other `403`, a challenge page, or Vektis's `200` "foutcode 606"
-  page is `SourceBlocked` and is never retried.
+  page is `SourceBlocked` and is never retried. It also pauses the shared
+  schedule: for 30 minutes every process answers `SourceBlocked` without sending
+  anything.
 - **Translation**: the server runs with `mask_error_details=True`. Expected
   failures are raised as FastMCP `ToolError` (or `ResourceError` for the codes
   resource), whose message reaches the client as is: `InvalidInput` keeps its
@@ -198,14 +207,15 @@ bundled JSON, extracted from the search form's inline qualification table.
 ## Testing
 
 The suite is fully offline. `AgbClient` accepts an `httpx` transport, and
-`server.configure(transport, now=...)` hands the lifespan a transport and a
-fetch clock, so the production client, pacer, parsers and tools run against
+`server.configure(transport, now=..., pacing_file=...)` hands the lifespan a
+transport, a fetch clock and optionally a pacing file (without one, pacing stays
+in the process), so the production client, pacer, parsers and tools run against
 fixture HTML. Clock and sleep are injectable through the pacer, so pacing,
 backoff and deadlines are tested without real time.
 
 | Layer | Tests |
 | --- | --- |
-| Parsers, client, service, codes, settings, CLI | `test_agb_parsers.py`, `test_agb_client.py`, `test_agb_service.py`, `test_codes.py`, `test_settings.py`, `test_cli.py` |
+| Parsers, client, pacing, service, codes, settings, CLI | `test_agb_parsers.py`, `test_agb_client.py`, `test_shared_pacing.py`, `test_agb_service.py`, `test_codes.py`, `test_settings.py`, `test_cli.py` |
 | The FastMCP server through FastMCP's in-memory client | `test_server.py` |
 | The real CLI as a subprocess, over stdio and Streamable HTTP | `test_transports.py` |
 | Wire output, recorded as raw JSON-RPC over stdio | `test_snapshots.py`, `snapshots/` |

@@ -147,3 +147,8 @@ def test_validate_kwalificaties_lists_every_offending_code() -> None:
 def test_validate_kwalificaties_rejects_an_unknown_zorgsoort() -> None:
     with pytest.raises(InvalidInput, match="99"):
         validate_kwalificaties("zorgverlener", "99", ["0101"])
+
+
+def test_invisible_characters_do_not_hide_a_match() -> None:
+    assert lookup_codes("zorgverlener", None, "huisarts\u200b") == lookup_codes("zorgverlener", None, "huisarts")
+    assert validate_kwalificaties("zorgverlener", None, ["\ufeff0101\u200b"]) == ("0101",)

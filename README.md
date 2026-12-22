@@ -31,10 +31,12 @@ Parameters, response fields and error formats are in [docs/tools.md](docs/tools.
 
 ## How it works
 
-```text
-MCP client ──stdio or HTTP──> vektis-mcp ──paced HTTPS──> vektis.nl/agb-register
-                                  │                              │
-                       typed JSON results <── HTML parsers <── public pages
+```mermaid
+flowchart LR
+    Client[MCP client] -->|stdio or HTTP| Server[vektis-mcp]
+    Server -->|paced HTTPS| Vektis[vektis.nl/agb-register]
+    Vektis -->|public pages| Parsers[HTML parsers]
+    Parsers -->|typed JSON results| Client
 ```
 
 There is no official API, so the server reads the same public pages a browser
@@ -104,7 +106,10 @@ The default bind is `127.0.0.1:8000`. On a loopback bind, a request with a
 foreign `Host` header is refused with 421 and one with a foreign `Origin` with
 403; a bind to another address such as `0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy
 that forwards its public hostname, allow it with
-`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Before exposing the server,
+`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Requests that carry an
+`Origin` header (browser-based clients) also need that origin allowed, even the
+server's own: `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`.
+Before exposing the server,
 put HTTPS, authentication and request limits in front of it. All HTTP sessions
 share one process and one pacer.
 
@@ -130,7 +135,7 @@ All optional, set as environment variables (the `env` block of a client config).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, per process |
+| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, shared by all servers you run on one machine |
 | `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
 | `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout plus twice the interval (a search is at least three paced requests) |
 | `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
@@ -180,10 +185,12 @@ and never contain tool arguments.
   resource make none. A site redesign can break parsing; such failures surface
   as `parse_error` tool errors, never as empty results.
 - Vektis blocks an IP that sends too many requests, reported as a
-  `source_blocked` error. Pacing is per server process, and each stdio client
-  starts its own process, so heavy use across several clients can still trigger
-  a block. Wait before trying again, and raise `VEKTIS_REQUEST_INTERVAL_SECONDS`
-  if you search a lot.
+  `source_blocked` error. To avoid that, all servers you run on one machine
+  share one pace and at most 60 requests per 10 minutes, and after a block they
+  all stay silent for 30 minutes. The shared times are in `vektis-mcp/pacing.json`
+  in your cache folder (`~/.cache` on Linux, `~/Library/Caches` on macOS,
+  `%LOCALAPPDATA%` on Windows). Other machines and containers on the same IP are
+  not counted.
 - The register contains names and contact details of care professionals. Use
   the data within Vektis's terms of use and applicable privacy law.
 - Only the AGB-register is covered today. Other public Vektis sources are listed

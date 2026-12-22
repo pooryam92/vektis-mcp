@@ -15,6 +15,7 @@ from typing import Literal
 
 from .agb.errors import InvalidInput
 from .models import CodeLookupResponse, CodeMatch, Side
+from .text import drop_format_chars
 
 ZorgsoortZorgverlener = Literal[
     "01",
@@ -176,7 +177,7 @@ def validate_kwalificaties(
 
     cleaned: list[str] = []
     for raw in kwalificaties:
-        code = raw.strip()
+        code = drop_format_chars(raw).strip()
         if code and code not in cleaned:
             cleaned.append(code)
     unknown = [code for code in cleaned if code not in allowed]
@@ -194,7 +195,7 @@ def lookup_codes(entity_kind: Side, zorgsoort: str | None, query: str | None) ->
     """
     table = side_codes(entity_kind)
     validate_zorgsoort(entity_kind, zorgsoort)
-    needle = query.strip().casefold() if query and query.strip() else None
+    needle = drop_format_chars(query or "").strip().casefold() or None
 
     results: list[CodeMatch] = []
     if zorgsoort is not None:

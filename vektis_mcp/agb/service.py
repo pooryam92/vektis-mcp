@@ -20,7 +20,6 @@ lying about the register:
 from __future__ import annotations
 
 import logging
-import unicodedata
 from collections.abc import Sequence
 
 from .. import codes
@@ -36,6 +35,7 @@ from ..models import (
     SearchResult,
     Side,
 )
+from ..text import drop_format_chars
 from .client import AgbClient
 from .constants import BASE_URL, RENDER_CAP
 from .errors import InvalidInput, ParseError
@@ -65,11 +65,6 @@ _ORGANISATIE_ONLY = ("plaats", "postcode", "kvknummer")
 
 
 # --- input normalization ----------------------------------------------------
-
-
-def drop_format_chars(value: str) -> str:
-    """Drop invisible format characters (zero-width space, BOM, word joiner, ...)."""
-    return "".join(char for char in value if unicodedata.category(char) != "Cf")
 
 
 def _clean(value: str | None) -> str | None:

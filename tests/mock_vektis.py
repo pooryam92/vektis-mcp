@@ -7,7 +7,8 @@ Every source request is answered from `tests/fixtures/agb/`; a request no
 fixture covers fails loudly, and nothing ever reaches the live site. Pacing is
 off unless VEKTIS_REQUEST_INTERVAL_SECONDS is set, and the fetch time is frozen
 so responses are reproducible. Set VEKTIS_MOCK_REQUEST_LOG to a file path to
-record the monotonic start time of every source request.
+record the monotonic start time of every source request, and
+VEKTIS_MOCK_PACING_FILE to share pacing between mock processes through that file.
 
 Codes served:
 
@@ -39,6 +40,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "agb"
 RECORD_BASE = "https://www.vektis.nl/agb-register/"
 FROZEN_NOW = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
 REQUEST_LOG_VAR = "VEKTIS_MOCK_REQUEST_LOG"
+PACING_FILE_VAR = "VEKTIS_MOCK_PACING_FILE"
 SIDE_COOKIE = "mock_side"
 
 logger = logging.getLogger("vektis_mcp.mock")
@@ -113,7 +115,12 @@ def install() -> None:
     os.environ.setdefault("VEKTIS_REQUEST_INTERVAL_SECONDS", "0")
     log_path = os.environ.get(REQUEST_LOG_VAR)
     router = FixtureRouter(Path(log_path) if log_path else None)
-    server.configure(httpx.MockTransport(router), now=lambda: FROZEN_NOW)
+    pacing_file = os.environ.get(PACING_FILE_VAR)
+    server.configure(
+        httpx.MockTransport(router),
+        now=lambda: FROZEN_NOW,
+        pacing_file=Path(pacing_file) if pacing_file else None,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

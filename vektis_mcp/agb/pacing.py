@@ -1,8 +1,9 @@
-"""Process-wide pacing of source request starts."""
+"""Pacing of source request starts within one process."""
 
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from collections.abc import Awaitable, Callable
 
@@ -54,8 +55,15 @@ class Pacer:
         """Whether a waiter currently holds the pacing lock."""
         return self._lock.locked()
 
-    async def wait(self) -> None:
-        """Block until the caller may start its request, then claim that slot."""
+    async def pause(self) -> None:
+        """Called after a block; only the shared pacer acts on it."""
+
+    async def wait(self, budget: float = math.inf) -> None:
+        """Block until the caller may start its request, then claim that slot.
+
+        `budget` is how long the caller can wait. Here the caller's own timeout
+        enforces it; the shared pacer refuses upfront instead.
+        """
         async with self._lock:
             now = self.clock()
             last = self._last_start

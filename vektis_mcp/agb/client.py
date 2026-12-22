@@ -484,7 +484,11 @@ class AgbClient:
             response.status_code,
             int((self._clock() - started) * 1000),
         )
-        self._classify(response, allow_not_found=allow_not_found)
+        try:
+            self._classify(response, allow_not_found=allow_not_found)
+        except SourceBlocked:
+            await self._pacer.pause()
+            raise
         return response
 
     async def _follow(
@@ -529,7 +533,7 @@ class AgbClient:
             raise self._deadline_exceeded(op)
         try:
             async with asyncio.timeout(remaining):
-                await self._pacer.wait()
+                await self._pacer.wait(remaining)
         except TimeoutError as exc:
             raise self._deadline_exceeded(op) from exc
         if self._remaining(deadline) <= 0:
