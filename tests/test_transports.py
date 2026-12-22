@@ -230,7 +230,7 @@ def test_http_on_loopback_rejects_foreign_host_headers(tmp_path: Path) -> None:
 
 
 def test_http_behind_a_proxy_accepts_its_configured_host_and_origin(tmp_path: Path) -> None:
-    """The README's reverse-proxy settings."""
+    """The reverse-proxy settings from docs/architecture.md."""
     env = {
         "FASTMCP_HTTP_ALLOWED_HOSTS": '["mcp.example.com"]',
         "FASTMCP_HTTP_ALLOWED_ORIGINS": '["https://app.example.com"]',

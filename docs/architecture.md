@@ -37,9 +37,18 @@ import time, so importing `vektis_mcp.server` never touches the network. Tools
 reach the service through `ctx.lifespan_context`.
 
 `cli.main()` validates the settings first (a bad `VEKTIS_*` value is one line on
-stderr and exit status 2), sets up logging and runs the chosen transport. FastMCP
-guards the `Host` and `Origin` headers itself on a loopback bind; a bind to
-another address, such as `0.0.0.0`, has no such guard.
+stderr and exit status 2), sets up logging and runs the chosen transport.
+
+### HTTP
+
+Streamable HTTP is served at `/mcp`, on `127.0.0.1:8000` unless `--host` and
+`--port` say otherwise. On a loopback bind FastMCP refuses a foreign `Host` with
+421 and a foreign `Origin` with 403; a bind to another address, such as
+`0.0.0.0`, accepts any `Host`. Behind a tunnel or reverse proxy, allow the public
+hostname with `FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`, and for
+browser-based clients their origin, even the server's own, with
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`. Before exposing the
+server, put HTTPS, authentication and request limits in front of it.
 
 ## Code layout
 
@@ -176,9 +185,11 @@ pacing, backoff and deadlines are tested without real time.
 | Wire output, recorded as raw JSON-RPC over stdio | `test_snapshots.py`, `snapshots/` |
 | The mock's fixture router, which must never reach Vektis | `test_mock_vektis.py` |
 
-`tests/mock_vektis.py` is the production CLI with Vektis replaced by the fixtures;
-the README shows how to run it and how to regenerate the snapshots. Live checks
-against vektis.nl are run by hand and stay outside CI.
+`uv run python -m tests.mock_vektis` runs the production CLI with Vektis replaced
+by the fixtures; it takes the same options. After an intended change to the MCP
+surface, regenerate the snapshots with
+`VEKTIS_UPDATE_SNAPSHOTS=1 uv run pytest tests/test_snapshots.py` and review the
+diff. Live checks against vektis.nl are run by hand and stay outside CI.
 
 ## Open points
 
