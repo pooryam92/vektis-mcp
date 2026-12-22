@@ -102,7 +102,7 @@ Opties op de opdrachtregel zie je met
   voor Den Haag. "Assen" vindt ook Wassenaar, dus controleer het adres.
 - In zoekresultaten zie je beëindigde registraties alleen met `include_ended`.
 - Vektis blokkeert een IP-adres dat te veel verzoeken stuurt. Je krijgt dan een
-  `source_blocked`-fout en de server stuurt 30 minuten niets.
+  `source_blocked`-fout.
 - Het register bevat namen en contactgegevens van zorgprofessionals. Houd je aan de
   voorwaarden van Vektis en de privacywetgeving.
 
