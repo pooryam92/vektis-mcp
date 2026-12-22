@@ -6,12 +6,8 @@ Field names follow the register's own Dutch labels. Codes are strings so leading
 zeros survive. Every tool declares an output schema and returns its result as
 structured content, with the same JSON as text.
 
-| Tool | Title | Annotations |
-| --- | --- | --- |
-| `agb_search_zorgverleners` | Search zorgverleners | read-only, idempotent, open world |
-| `agb_search_organisaties` | Search organisaties | read-only, idempotent, open world |
-| `agb_get_record` | Get AGB record | read-only, idempotent, open world |
-| `agb_lookup_codes` | Look up filter codes | read-only, idempotent, offline (`openWorldHint: false`) |
+All four tools are annotated read-only and idempotent. `agb_lookup_codes` is
+offline (`openWorldHint: false`); the others read the live register.
 
 ## Errors
 
@@ -19,17 +15,14 @@ Every failure is an MCP tool error (`isError: true`), never an empty result or a
 `not_found` record. The message is the error text alone, with no tool-name
 prefix.
 
-- **Schema failures** (wrong type, pattern, range, unknown argument) read
-  `Invalid arguments for <tool>: ` followed by one plain line per argument, e.g.
-  `Invalid arguments for agb_get_record: agbcode must be exactly eight digits,
-  leading zeros included, e.g. '01000451' (got '1000451')`. Input schemas set
-  `additionalProperties: false`.
+- **Schema failures** (wrong type, pattern, range, unknown argument) give one
+  plain line per argument, e.g. `Invalid arguments for agb_get_record: agbcode
+  must be exactly eight digits, leading zeros included, e.g. '01000451' (got
+  '1000451')`. Input schemas set `additionalProperties: false`.
 - **Other input errors** are the bare message, e.g. `Unknown kwalificatie codes
-  for zorgverlener: 9999.` That includes a value Vektis's own form validation
-  rejects: `Vektis rejected plaats: 'Het veld plaats bevat een ongeldig
-  formaat.'` followed by a hint. It names the argument and quotes the source,
-  never the value. The register rejects apostrophes, hyphens and accented
-  letters in `plaats`; search part of the name instead ("Hertogenbosch").
+  for zorgverlener: 9999.` A value Vektis's own form rejects reads `Vektis
+  rejected plaats: 'Het veld plaats bevat een ongeldig formaat.'` plus a hint; it
+  quotes the source, never the value.
 - **Source failures** are prefixed so a client can tell them apart without
   parsing prose:
 
@@ -50,9 +43,9 @@ agb_search_zorgverleners(query, zorgsoort?, kwalificaties?, include_ended=false,
 
 Searches individual care providers. `query` is required: digits match the
 AGB-code as a substring, letters match the name. `zorgsoort` is a two-digit code
-from the zorgverlener table (the enum on the tool lists every code with its
-label). `kwalificaties` is a list of four-digit codes, validated against the
-side and, when given, the zorgsoort; several match any of them.
+(the enum on the tool lists them with labels). `kwalificaties` is a list of
+four-digit codes, validated against the side and the zorgsoort; several match any
+of them.
 
 ## `agb_search_organisaties`
 
@@ -60,17 +53,15 @@ side and, when given, the zorgsoort; several match any of them.
 agb_search_organisaties(query?, plaats?, postcode?, kvknummer?, zorgsoort?, kwalificaties?, include_ended=false, limit=25)
 ```
 
-Searches ondernemingen and vestigingen. At least one of `query`, `plaats`,
-`postcode`, `kvknummer`, `zorgsoort` or `kwalificaties` must be non-empty;
-`include_ended` and `limit` do not count. `plaats` matches as a case-insensitive
-substring on the source, so "Assen" also matches Sassenheim and Wassenaar.
-`postcode` is a prefix match, four digits optionally followed by two letters, normalized to
-upper case without a space. `kvknummer` is up to twelve digits, matched as a
-substring.
+Searches ondernemingen and vestigingen. At least one criterion other than
+`include_ended` and `limit` is required. `plaats` is a case-insensitive substring
+match, so "Assen" also matches Sassenheim and Wassenaar; the register rejects
+apostrophes, hyphens and accented letters in it, so search part of the name
+("Hertogenbosch"). `postcode` is a prefix match, four digits optionally followed
+by two letters. `kvknummer` is a substring match, up to twelve digits.
 
-Results carry no KvK-nummer, telefoon or e-mail. Read those with
-`agb_get_record`: the KvK-nummer is the `nummer` of the erkenning "Inschrijving
-handelsregister"; telefoon and e-mail are in `contact`.
+Results carry no KvK-nummer, telefoon or e-mail; read those with
+`agb_get_record`, sections `erkenningen` and `contact`.
 
 ## Search response
 
@@ -86,11 +77,8 @@ Both search tools return the same shape:
 | `has_more` | More matching rows were seen and dropped at `limit` |
 | `source_truncated` | The source's 500-row render cap hid matches that were never seen. Narrow the search. |
 
-Neither flag implies pagination; there is none. `limit` ranges from 1 to 500.
-Location filters apply only to organisations. A text value the source leaves
-blank (a row's `adres`, `postcode`, `plaats` or `einddatum`) is an empty string
-`""`, never null; the same holds in records (`status.einde`, a relation's `rol`
-and `adres`, an erkenning's `nummer`).
+There is no pagination; `limit` ranges from 1 to 500. A text value the source
+leaves blank is an empty string `""`, never null, here and in records.
 
 ## `agb_get_record`
 
@@ -100,8 +88,7 @@ agb_get_record(agbcode, record_type?, sections?)
 
 Looks up one exact registration by its eight-digit code. `record_type` is
 `zorgverlener`, `onderneming` or `vestiging`; pass the value from search. When
-omitted, every type is probed and the response never silently picks the first
-match.
+omitted, every type is probed and the first match is never silently picked.
 
 | `outcome` | `record` | `candidates` |
 | --- | --- | --- |
@@ -123,23 +110,20 @@ from one page, so asking for more costs no extra requests.
 | `relaties` | linked `zorgverleners`, `vestigingen`, `ondernemingen`, `arbeidsrelaties`, and for a vestiging its current parent `onderneming` |
 
 Each relation has `naam`, `agbcode`, `rol`, `adres` (only on an onderneming's
-vestigingen, as `straat, postcode plaats`), `start`, `einde` and `beeindigd`
-(true when `einde` is before the Dutch date of retrieval: `einde` is the last
-day a relation holds). Ended relations are listed too. A relation with no
-entries is an empty list. A vestiging's `onderneming` is the parent in effect on
-the retrieval date: an announced successor (a future `start`) counts only once
-it starts, and of several in effect the latest to start wins. If every parent
-has ended it is the one that ended last.
+vestigingen, as `straat, postcode plaats`), `start`, `einde` and `beeindigd`.
+`einde` is the last day a relation holds, so `beeindigd` is true once that day is
+over in the Netherlands. Ended relations are listed too. A vestiging's
+`onderneming` is the parent in effect on the retrieval date: an announced
+successor counts only once it starts, and of several in effect the latest to
+start wins. If every parent has ended it is the one that ended last.
 
 A found record always carries `record_type`, `agbcode`, `naam`, `status`
-(`start`, `einde`, `beeindigd`), `source_url`, a timezone-aware `retrieved_at`,
-`requested_sections` and `unavailable_sections`. Section fields are null when
-not requested or unavailable. `unavailable_sections` lists requested sections
-with a known expected absence; today that is `contact` on individual providers.
-Any other missing requested section is a `parse_error`, because a renamed or
-removed section cannot be told apart from missing data. An empty list in an
-available section means no entries. `retrieved_at` is when the page was fetched,
-not when the register was updated.
+(`start`, `einde`, `beeindigd`), `source_url`, `requested_sections`,
+`unavailable_sections` and a timezone-aware `retrieved_at` (when the page was
+fetched, not when the register was updated). Section fields are null when not
+requested or unavailable; an empty list means no entries. `unavailable_sections`
+lists known expected absences, today only `contact` on a zorgverlener. Any other
+missing requested section is a `parse_error`.
 
 ## `agb_lookup_codes`
 
@@ -163,9 +147,8 @@ list.
 
 ## Resource `vektis://codes/{side}`
 
-Resource template titled "Zorgsoort and kwalificatie codes", MIME type
-`application/json`. Returns the full code table for one side (`zorgverlener` or
-`organisatie`), the same data the lookup tool reads: an object keyed by
-zorgsoort code, each with `naam` and `kwalificaties` (code to label). An unknown
-side is a JSON-RPC error `-32603` whose message is the bare input error, e.g.
+The full code table for one side (`zorgverlener` or `organisatie`) as
+`application/json`: an object keyed by zorgsoort code, each with `naam` and
+`kwalificaties` (code to label). An unknown side is a JSON-RPC error `-32603`
+whose message is the bare input error, e.g.
 `Unknown entity_kind 'ziekenhuis'; expected zorgverlener or organisatie.`

@@ -6,57 +6,36 @@
 [![MCP](https://img.shields.io/badge/protocol-MCP-black)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-MCP server for the public [AGB-register](https://www.vektis.nl/agb-register) of
-Vektis: search Dutch healthcare providers, practices and locations and read their
-registrations. No API key, no account.
+Met [Vektis MCP](https://qontex.nl/uitbreiding/vektis-mcp) zoek je vanuit Claude,
+ChatGPT of een andere MCP-client in het openbare
+[AGB-register](https://www.vektis.nl/agb-register) van Vektis: zorgverleners,
+ondernemingen, vestigingen en hun registraties. Zonder API-sleutel en zonder
+account.
 
-> Unofficial. This project is not affiliated with or endorsed by Vektis. Every
-> tool call reads the public register live; nothing is stored.
+> Onofficieel. Dit project is niet verbonden aan of goedgekeurd door Vektis. Elke
+> aanroep leest het openbare register live; er worden geen gegevens uit het
+> register bewaard.
 
-**Voor Nederlandse gebruikers:** met
-[Vektis MCP](https://qontex.nl/uitbreiding/vektis-mcp) zoek je zorgverleners,
-ondernemingen en vestigingen in het AGB-register vanuit Claude, Cursor of een
-andere MCP-client. Stel vragen in het Nederlands; de veldnamen in de antwoorden
-zijn dezelfde als op vektis.nl.
+## Wat je krijgt
 
-## What you get
-
-| Tool or resource | What it does |
+| Tool of resource | Wat het doet |
 | --- | --- |
-| `agb_search_zorgverleners` | Find individual care providers by AGB-code or name, filtered by zorgsoort and kwalificaties |
-| `agb_search_organisaties` | Find ondernemingen and vestigingen by code, name, plaats, postcode, kvknummer, zorgsoort or kwalificaties |
-| `agb_get_record` | Read one exact registration, with optional sections: basisregistratie, contact, kwalificaties, erkenningen, relaties |
-| `agb_lookup_codes` | Look up zorgsoort and kwalificatie codes by code or label, offline |
-| `vektis://codes/{side}` | The full code table for `zorgverlener` or `organisatie`, as JSON |
+| `agb_search_zorgverleners` | Zoekt personen op AGB-code of naam, met filters op zorgsoort en kwalificaties |
+| `agb_search_organisaties` | Zoekt ondernemingen en vestigingen op code, naam, plaats, postcode, KvK-nummer, zorgsoort of kwalificaties |
+| `agb_get_record` | Leest één registratie, met naar keuze basisregistratie, contact, kwalificaties, erkenningen en relaties |
+| `agb_lookup_codes` | Zoekt codes voor zorgsoorten en kwalificaties op, offline |
+| `vektis://codes/{side}` | De volledige codetabel voor `zorgverlener` of `organisatie`, als JSON |
 
-Parameters, response fields and error formats are in [docs/tools.md](docs/tools.md).
+Parameters, velden en foutmeldingen staan in [docs/tools.md](docs/tools.md) (Engels).
 
-## How it works
+## Installatie
 
-```mermaid
-flowchart LR
-    Client[MCP client] -->|stdio or HTTP| Server[vektis-mcp]
-    Server -->|paced HTTPS| Vektis[vektis.nl/agb-register]
-    Vektis -->|public pages| Parsers[HTML parsers]
-    Parsers -->|typed JSON results| Client
-```
+Je hebt [uv](https://docs.astral.sh/uv/), [git](https://git-scm.com/) en internet
+nodig. Het pakket staat nog niet op PyPI, dus `uvx` installeert het rechtstreeks
+vanaf GitHub. De eerste start duurt ongeveer 20 seconden.
 
-There is no official API, so the server reads the same public pages a browser
-would. Each search or record probe opens a fresh, short-lived HTTP session
-(form, CSRF token, search or detail page), then closes it. All servers you run on
-one machine share a single pace, one request per second by default,
-and transient failures are retried with backoff within a fixed deadline per
-search or probe. Parsers turn the HTML into typed results and fail loudly on
-pages they do not recognize. Details are in [docs/architecture.md](docs/architecture.md).
-
-## Quick start
-
-You need [uv](https://docs.astral.sh/uv/), [git](https://git-scm.com/) and
-internet access. The package is not on PyPI yet, so `uvx` installs it straight
-from GitHub; the first start takes about 20 seconds while uv builds it.
-
-**Claude Desktop** ([step-by-step guide](https://qontex.nl/en/handleidingen/claude/server-op-je-computer)): add to
-`claude_desktop_config.json` and restart.
+**Claude** ([zo voeg je het toe](https://qontex.nl/handleidingen/claude/server-op-je-computer)):
+zet dit in de desktop-app in `claude_desktop_config.json` en start de app opnieuw.
 
 ```json
 {
@@ -69,21 +48,29 @@ from GitHub; the first start takes about 20 seconds while uv builds it.
 }
 ```
 
-**Claude Code**:
+**Claude Code** ([zo voeg je het toe](https://qontex.nl/handleidingen/claude/claude-code)):
 
 ```sh
 claude mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp
 ```
 
-**Other clients**:
+**ChatGPT** ([zo voeg je het toe](https://qontex.nl/handleidingen/chatgpt/server-op-je-computer)):
+voeg in de desktop-app een MCP-server van het type STDIO toe. Die werkt daarna in
+Codex, in de app en in de terminal.
 
-| Client | Setup |
-| --- | --- |
-| Codex CLI ([guide](https://qontex.nl/en/handleidingen/chatgpt/server-op-je-computer)) | `codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` |
-| Cursor | The same `mcpServers` block as Claude Desktop, in `~/.cursor/mcp.json` |
-| ChatGPT | Connects to remote servers only. Run the server over HTTP (below) behind a public HTTPS URL or a Secure MCP Tunnel, then add it under **Plugins → Add custom MCP server**. |
+- Startcommando: `uvx`
+- Argumenten, elk op een eigen regel: `--from`, `git+https://github.com/pooryam92/vektis-mcp`, `vektis-mcp`
 
-**From a local checkout**:
+**Codex** ([zo voeg je het toe](https://qontex.nl/handleidingen/chatgpt/codex)):
+
+```sh
+codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp
+```
+
+ChatGPT op het web werkt alleen met servers op afstand: draai de server dan over
+HTTP (zie hieronder) achter een openbare HTTPS-URL.
+
+### Vanuit een lokale kopie
 
 ```sh
 git clone https://github.com/pooryam92/vektis-mcp
@@ -92,121 +79,117 @@ uv sync
 uv run vektis-mcp
 ```
 
-In a client config, use `"command": "uv"` with
-`"args": ["--directory", "/absolute/path/to/vektis-mcp", "run", "vektis-mcp"]`.
-`pip install .` followed by `vektis-mcp`, or `python -m vektis_mcp`, works too.
+Gebruik in de configuratie van je client `"command": "uv"` met
+`"args": ["--directory", "/absoluut/pad/naar/vektis-mcp", "run", "vektis-mcp"]`.
 
-**Over HTTP** (Streamable HTTP, served at `/mcp`):
+### Over HTTP
+
+De server gebruikt dan Streamable HTTP op `/mcp`:
 
 ```sh
 uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp --transport streamable-http --host 127.0.0.1 --port 8000
 claude mcp add --transport http vektis http://127.0.0.1:8000/mcp
 ```
 
-The default bind is `127.0.0.1:8000`. On a loopback bind, a request with a
-foreign `Host` header is refused with 421 and one with a foreign `Origin` with
-403; a bind to another address such as `0.0.0.0` accepts any `Host`. Behind a tunnel or reverse proxy
-that forwards its public hostname, allow it with
-`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Requests that carry an
-`Origin` header (browser-based clients) also need that origin allowed, even the
-server's own: `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`.
-Before exposing the server,
-put HTTPS, authentication and request limits in front of it. All HTTP sessions
-share one process and one pacer.
+Op een loopback-adres weigert de server een vreemde `Host`-header met 421 en een
+vreemde `Origin` met 403. Op een ander adres, zoals `0.0.0.0`, accepteert hij elke
+`Host`. Achter een tunnel of reverse proxy sta je de openbare hostnaam toe met
+`FASTMCP_HTTP_ALLOWED_HOSTS='["mcp.example.com"]'`. Clients in de browser hebben ook
+hun origin nodig, zelfs die van de server zelf:
+`FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`. Zet HTTPS,
+authenticatie en een limiet op het aantal verzoeken voor de server voordat je hem
+openbaar maakt.
 
-### Example prompts
+## Voorbeeldvragen
 
 - "Zoek huisartsenpraktijken in Assen."
 - "Wat is AGB-code 01000451 en is die nog actief?"
 - "Welke zorgverleners werken bij vestiging 71001001?"
 - "Geef de contactgegevens en erkenningen van onderneming 01010001."
-- "Find dental practices with postcode 9403 and list their KvK-nummer."
-- "Which kwalificatie codes exist for zorgsoort 01?"
+- "Zoek tandartspraktijken met postcode 9403 en geef hun KvK-nummer."
+- "Welke kwalificatiecodes zijn er voor zorgsoort 01?"
 
-`plaats` is a substring match, so "Assen" also finds Sassenheim and Wassenaar.
-To narrow it, filter on `postcode` (e.g. `9403`, part of Assen) or check
-`plaats` in the results.
+## Hoe het werkt
 
-A typical flow is a search, then `agb_get_record` with the `record_type` from the
-result.
+```mermaid
+flowchart LR
+    Client[MCP-client] -->|stdio of HTTP| Server[vektis-mcp]
+    Server -->|HTTPS, gespreid| Vektis[vektis.nl/agb-register]
+    Vektis -->|openbare pagina's| Parsers[HTML-parsers]
+    Parsers -->|JSON-resultaten| Client
+```
 
-## Configuration
+Er is geen officiële API, dus de server leest dezelfde openbare pagina's als een
+browser. Alle servers op één computer delen één tempo, standaard één verzoek per
+seconde. Een pagina die de server niet herkent geeft een fout, nooit een leeg
+resultaat.
 
-All optional, set as environment variables (the `env` block of a client config).
+## Instellingen
 
-| Variable | Default | Purpose |
+Alles is optioneel en stel je in als omgevingsvariabele (het `env`-blok van je
+client).
+
+| Variabele | Standaard | Betekenis |
 | --- | --- | --- |
-| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimum interval between request starts to vektis.nl, shared by all servers you run on one machine |
-| `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Per-request timeout |
-| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Budget per search or record probe, including pacing and retries; at least the timeout plus twice the interval (a search is at least three paced requests) |
-| `VEKTIS_MAX_RETRIES` | `2` | Retries after the first attempt |
-| `VEKTIS_USER_AGENT` | a generic Chrome string | User-Agent sent to Vektis; printable ASCII only |
+| `VEKTIS_REQUEST_INTERVAL_SECONDS` | `1.0` | Minimale tijd tussen verzoeken aan vektis.nl, gedeeld door alle servers op één computer |
+| `VEKTIS_HTTP_TIMEOUT_SECONDS` | `20` | Maximale duur van één verzoek |
+| `VEKTIS_TOOL_DEADLINE_SECONDS` | `60` | Maximale duur van een zoekopdracht of van één opgevraagde pagina, inclusief wachten en nieuwe pogingen; minstens de timeout plus twee keer het interval |
+| `VEKTIS_MAX_RETRIES` | `2` | Nieuwe pogingen na de eerste |
+| `VEKTIS_USER_AGENT` | die van Chrome | User-Agent die Vektis ziet; alleen afdrukbare ASCII-tekens |
 
-Bad values stop the server at startup with a one-line error on stderr. By
-default the client sends the headers of an ordinary browser visit; set
-`VEKTIS_USER_AGENT` to identify your deployment instead.
+Bij een ongeldige waarde stopt de server meteen, met één regel uitleg op stderr.
 
-Command line options: `--transport stdio|streamable-http` (default `stdio`),
-`--host`, `--port` and `--log-level` (default `INFO`). Logs always go to stderr
-and never contain tool arguments.
+Opties op de opdrachtregel: `--transport stdio|streamable-http` (standaard
+`stdio`), `--host`, `--port` en `--log-level` (standaard `INFO`). Logs gaan naar
+stderr en bevatten nooit je zoekopdrachten.
 
-## Terminology
+## Begrippen
 
-| Term | Meaning |
+| Begrip | Betekenis |
 | --- | --- |
-| AGB-code | Eight-digit identifier, leading zeros included. People and businesses can share a `01` prefix, so a code alone is not always unique across types. |
-| Zorgverlener | An individual care provider (huisarts, tandarts, fysiotherapeut, ...). Search shows initials only and no address. |
-| Onderneming | The legal entity: a practice, hospital or company. |
-| Vestiging | A location of an onderneming. Its code appears only in the page URL, never on the page itself. |
-| Zorgsoort | Two-digit care category, e.g. `01` huisartsen. |
-| Kwalificatie | Four-digit qualification under a zorgsoort, e.g. `0101` huisarts. The tables differ per side: under `01`, zorgverleners have `0101` huisarts, organisaties only `0100` Huisartsenpraktijk. Check with `agb_lookup_codes`. |
-| Erkenning | A recognition such as a BIG or KvK registration or a WTZA notification. |
+| AGB-code | Code van acht cijfers, inclusief voorloopnullen. Personen en bedrijven kunnen allebei met `01` beginnen, dus een code is niet altijd uniek. |
+| Zorgverlener | Een persoon, zoals een huisarts, tandarts of fysiotherapeut. Zoekresultaten tonen alleen initialen en geen adres. |
+| Onderneming | De juridische entiteit: een praktijk, ziekenhuis of bedrijf. |
+| Vestiging | Een locatie van een onderneming. |
+| Zorgsoort | Code van twee cijfers, zoals `01` voor huisartsen. |
+| Kwalificatie | Code van vier cijfers onder een zorgsoort. De tabellen verschillen: `0101` is een huisarts als persoon, `0100` een huisartsenpraktijk. |
+| Erkenning | Bijvoorbeeld een BIG- of KvK-inschrijving of een WTZA-melding. |
 
-## Limitations
+## Beperkingen
 
-- Search results are candidates, not confirmed identities. Use `agb_get_record`
-  to read one exact registration.
-- The register renders at most 500 rows per search. `source_truncated` in the
-  response tells you the cap was hit; narrow the search by zorgsoort, plaats or
-  postcode. There is no pagination.
-- `plaats` is a substring match ("Assen" also finds Sassenheim and Wassenaar),
-  and so is `kvknummer`; `postcode` is a prefix match. Results can include rows
-  whose shown address falls outside the location filter, so check the address.
-- The register rejects apostrophes, hyphens and accented letters in `plaats`
-  and stores official names, so search part of the name: "Hertogenbosch" for
-  's-Hertogenbosch, "Leur" for Etten-Leur, "Gravenhage" for Den Haag (which
-  finds nothing). A rejection is an input error quoting Vektis's own message.
-- Ended registrations are left out of search results unless `include_ended` is
-  true; `ended_hidden` counts the ones dropped. An `einddatum` is the last
-  registered day, so a row whose einddatum is today or later is still shown.
-- A search is at least three live requests (form, POST, redirect) and a record lookup
-  one; `agb_get_record` without `record_type` probes up to four URLs. A search
-  the source sends back to its form costs one more request to read why; retries
-  and at most one session restart can add more; `agb_lookup_codes` and the codes
-  resource make none. A site redesign can break parsing; such failures surface
-  as `parse_error` tool errors, never as empty results.
-- Vektis blocks an IP that sends too many requests, reported as a
-  `source_blocked` error. To avoid that, all servers you run on one machine
-  share one pace, and after a block they all stay silent for 30 minutes. The
-  shared times are in `vektis-mcp/pacing.json` in your cache folder (`~/.cache`
-  on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows). Other
-  machines and containers on the same IP are not counted.
-- The register contains names and contact details of care professionals. Use
-  the data within Vektis's terms of use and applicable privacy law.
-- Only the AGB-register is covered today. Other public Vektis sources are listed
-  in [ROADMAP.md](ROADMAP.md).
+- Zoekresultaten zijn kandidaten, geen bevestigde identiteiten. Lees één registratie
+  na met `agb_get_record`.
+- Het register toont maximaal 500 rijen per zoekopdracht, zonder vervolgpagina's.
+  Is `source_truncated` waar, zoek dan gerichter.
+- `plaats` en `kvknummer` zoeken op een deel van de tekst: "Assen" vindt ook
+  Sassenheim en Wassenaar. `postcode` zoekt op het begin. Controleer het adres, want
+  dat kan buiten je filter vallen.
+- `plaats` accepteert geen apostrof, koppelteken of accenten en gebruikt officiële
+  namen. Zoek op een deel: "Hertogenbosch", "Leur" voor Etten-Leur, "Gravenhage"
+  voor Den Haag.
+- Beëindigde registraties zie je alleen met `include_ended`; `ended_hidden` telt de
+  weggelaten rijen. De `einddatum` is de laatste geldige dag.
+- Een zoekopdracht kost minstens drie verzoeken. Een registratie kost er één, of
+  maximaal vier zonder `record_type`, nieuwe pogingen niet meegeteld.
+- Vektis blokkeert een IP-adres dat te veel verzoeken stuurt. Je krijgt dan een
+  `source_blocked`-fout, en alle servers op je computer sturen 30 minuten niets.
+  Andere computers en containers op hetzelfde IP-adres tellen niet mee. De gedeelde
+  tijden staan in `vektis-mcp/pacing.json` in je cachemap.
+- Het register bevat namen en contactgegevens van zorgprofessionals. Houd je aan de
+  voorwaarden van Vektis en de privacywetgeving.
+- Alleen het AGB-register wordt ondersteund. Andere bronnen van Vektis staan in de
+  [ROADMAP](ROADMAP.md).
 
-## Development
+## Ontwikkelen
 
 ```sh
 uv sync
-uv run pytest -q                  # fully offline, against synthetic fixtures
+uv run pytest -q                  # volledig offline, met verzonnen gegevens
 uv run ruff check && uv run ruff format
 ```
 
-Run the real server against the test fixtures instead of Vektis (checkout only;
-pacing off, fetch time frozen; the served codes are listed in
-`tests/mock_vektis.py`):
+Draai de echte server met testgegevens in plaats van Vektis (alleen vanuit een
+lokale kopie):
 
 ```sh
 uv run python -m tests.mock_vektis
@@ -214,16 +197,16 @@ uv run python -m tests.mock_vektis --transport streamable-http --port 8000
 npx @modelcontextprotocol/inspector uv run python -m tests.mock_vektis
 ```
 
-`tests/snapshots` holds the wire output of every tool, resource and error case.
-After an intended change to the MCP surface, regenerate them with
-`VEKTIS_UPDATE_SNAPSHOTS=1 uv run pytest tests/test_snapshots.py` and review the
-diff.
+`tests/snapshots` bevat de uitvoer van elke tool, resource en fout. Werk ze na een
+bedoelde wijziging bij met
+`VEKTIS_UPDATE_SNAPSHOTS=1 uv run pytest tests/test_snapshots.py` en controleer het
+verschil.
 
-How the server is built is described in
-[docs/architecture.md](docs/architecture.md); how the live site behaves in
-[docs/agb-source-notes.md](docs/agb-source-notes.md).
+Hoe de server is gebouwd staat in [docs/architecture.md](docs/architecture.md), en
+hoe de site van Vektis zich gedraagt in
+[docs/agb-source-notes.md](docs/agb-source-notes.md) (beide Engels).
 
-## License
+## Licentie
 
-MIT for the code, see [LICENSE](LICENSE). The register data belongs to Vektis
-and is subject to the terms of use on vektis.nl.
+MIT voor de code, zie [LICENSE](LICENSE). De gegevens uit het register zijn van
+Vektis en vallen onder de voorwaarden op vektis.nl.

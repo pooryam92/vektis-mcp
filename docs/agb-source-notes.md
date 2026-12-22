@@ -18,11 +18,12 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   paths this server uses: search results and the `zorgverlener-`,
   `onderneming-` and `vestiging-` record pages.
 - **Blocking (2026-12-19):** after roughly 100–150 requests in ten minutes from
-  one IP, every URL answered `200` with the normal site layout and the heading
-  "Er is een onverwachte fout opgetreden (foutcode 606)". It was still in place
-  more than 30 minutes later. The response wasn't a 403 or a challenge page. The
-  page carried fresh Laravel cookies, so the app itself served it, not a firewall
-  in front.
+  one IP, sent by several server processes at once, every URL answered `200` with
+  the normal site layout and the heading "Er is een onverwachte fout opgetreden
+  (foutcode 606)", still in place more than 30 minutes later. The page carried
+  fresh Laravel cookies, so the app itself served it, not a firewall in front.
+  On 2026-12-22 one client made 150 requests in 158 seconds, 1 second apart,
+  without a block.
 
 ## Search
 
@@ -42,18 +43,16 @@ and stay out of the repository; `tests/fixtures/agb/` has synthetic reductions.
   **`postcode`** is a prefix match. **`kvknummer`** is a substring match: the
   full 8-digit number, a 7-digit prefix and the number minus its first digit
   each returned only the onderneming, not its vestiging (2026-12-19).
-- **Server-side validation (2026-12-19):** `plaats` values "'s-Hertogenbosch"
-  and "Damwâld" were rejected although the form's own `pattern` allows them.
-  The POST answers `302` back to the form, as an expired session does, but a
-  `GET` of the form then shows the rejected input with the class `is-invalid`
-  (the other inputs keep `form-control`) and the following
-  `div.invalid-feedback` reads "Het veld plaats bevat een ongeldig formaat.".
-  The value is echoed in the input. Every input carries
-  `data-error-class="is-invalid"` and a static feedback text, so only the class
-  token counts. Plain-ASCII parts of the name ("Hertogenbosch") work.
-  "Etten-Leur" is rejected too, while "Den Haag" (a space) is accepted but
-  finds nothing: places carry their official names, e.g. `'S-GRAVENHAGE`, so
-  "Gravenhage" works. The zorgverlener `query` accepts "Müller" and "D'Hondt".
+- **Server-side validation (2026-12-19):** `plaats` values "'s-Hertogenbosch",
+  "Etten-Leur" and "Damwâld" were rejected although the form's own `pattern`
+  allows them. The POST answers `302` back to the form, as an expired session
+  does, but a `GET` of the form then shows the rejected input with the class
+  `is-invalid`, followed by a `div.invalid-feedback` "Het veld plaats bevat een
+  ongeldig formaat.". Every input carries `data-error-class="is-invalid"` and a
+  static feedback text, so only the class token counts. Plain-ASCII parts of the
+  name work. "Den Haag" is accepted but finds nothing: places carry their official
+  names, so "Gravenhage" works. The zorgverlener `query` accepts "Müller" and
+  "D'Hondt".
 - **Location filters** exist only on the organisation tab. Whether the source
   honours them on a people search isn't verified.
 - **Search text:** digits match the AGB-code as a substring, and letters match
