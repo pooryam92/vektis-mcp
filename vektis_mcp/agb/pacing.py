@@ -1,8 +1,7 @@
-"""Process-wide pacing of source request starts."""
-
 from __future__ import annotations
 
 import asyncio
+import math
 import time
 from collections.abc import Awaitable, Callable
 
@@ -13,16 +12,9 @@ Sleep = Callable[[float], Awaitable[None]]
 
 
 class Pacer:
-    """Minimum interval between request starts, shared by every caller.
+    """Minimum interval between request starts in one process.
 
-    One instance is created per process and handed to every client. The
-    ``asyncio`` lock is held only while the next start time is computed and the
-    waiting happens; it is never held across a whole transaction, so a slow
-    response cannot block other callers beyond the pacing interval. A cancelled
-    waiter releases the lock and propagates ``CancelledError``.
-
-    ``clock`` and ``sleep`` are injectable so tests can run without real time;
-    the client reuses them for its own backoff and deadline arithmetic.
+    The lock is never held across a transaction, so a slow response does not block others.
     """
 
     def __init__(
@@ -46,16 +38,17 @@ class Pacer:
         clock: Clock = time.monotonic,
         sleep: Sleep = asyncio.sleep,
     ) -> Pacer:
-        """Build a pacer from the configured minimum request interval."""
         return cls(settings.request_interval_seconds, clock=clock, sleep=sleep)
 
     @property
     def locked(self) -> bool:
-        """Whether a waiter currently holds the pacing lock."""
         return self._lock.locked()
 
-    async def wait(self) -> None:
-        """Block until the caller may start its request, then claim that slot."""
+    async def pause(self) -> None:
+        """Only the shared pacer acts on this."""
+
+    async def wait(self, budget: float = math.inf) -> None:
+        """Wait for a slot. Only the shared pacer enforces `budget`, by refusing upfront."""
         async with self._lock:
             now = self.clock()
             last = self._last_start
@@ -63,7 +56,6 @@ class Pacer:
                 due = last + self.interval_seconds
                 if due > now:
                     await self.sleep(due - now)
-                    # A fake clock that does not advance on sleep must still
-                    # produce a monotonically advancing schedule.
+                    # Advance even if a fake clock does not move on sleep.
                     now = max(self.clock(), due)
             self._last_start = now

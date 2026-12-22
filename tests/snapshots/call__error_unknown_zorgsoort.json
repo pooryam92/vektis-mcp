@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "Unknown zorgsoort '99' for zorgverlener.",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}

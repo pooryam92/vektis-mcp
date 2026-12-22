@@ -1,0 +1,238 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "candidates": [],
+          "outcome": "found",
+          "record": {
+            "agbcode": "01999100",
+            "basisregistratie": {
+              "academische_titel": "",
+              "geboortenaam": "",
+              "geslacht": "",
+              "handelsnamen": [
+                "Praktijk Voorbeeld"
+              ],
+              "naam": "Praktijk Voorbeeld B.V."
+            },
+            "contact": {
+              "adressen": [
+                {
+                  "land": "Nederland",
+                  "plaats": "Teststad",
+                  "postcode": "1234AB",
+                  "provincie": "Testprovincie",
+                  "soort": "Bezoekadres",
+                  "straat": "Teststraat 1"
+                },
+                {
+                  "land": "Nederland",
+                  "plaats": "Teststad",
+                  "postcode": "1234CD",
+                  "provincie": "Testprovincie",
+                  "soort": "Correspondentieadres",
+                  "straat": "Postbus 1"
+                }
+              ],
+              "email": "info@praktijkvoorbeeld.example",
+              "telefoon": "0101234567"
+            },
+            "erkenningen": [
+              {
+                "einde": "",
+                "naam": "Inschrijving handelsregister",
+                "nummer": "12345678",
+                "start": "2021-12-09"
+              },
+              {
+                "einde": "",
+                "naam": "WTZA meldplicht",
+                "nummer": "",
+                "start": "2021-12-31"
+              }
+            ],
+            "kwalificaties": [
+              {
+                "code": "0100",
+                "einde": "",
+                "naam": "Huisartsenpraktijk",
+                "start": "2021-12-09"
+              }
+            ],
+            "naam": "Praktijk Voorbeeld B.V.",
+            "record_type": "onderneming",
+            "relaties": {
+              "arbeidsrelaties": [],
+              "onderneming": null,
+              "ondernemingen": [
+                {
+                  "adres": "",
+                  "agbcode": "01999101",
+                  "beeindigd": false,
+                  "einde": "",
+                  "naam": "Praktijk Voorbeeld Noord B.V.",
+                  "rol": "Samenwerkingsverband",
+                  "start": "2023-01-01"
+                }
+              ],
+              "vestigingen": [
+                {
+                  "adres": "Teststraat 1 1234AB Teststad",
+                  "agbcode": "71999001",
+                  "beeindigd": false,
+                  "einde": "",
+                  "naam": "Praktijk Voorbeeld B.V.",
+                  "rol": "",
+                  "start": "2021-12-09"
+                }
+              ],
+              "zorgverleners": [
+                {
+                  "adres": "",
+                  "agbcode": "01999001",
+                  "beeindigd": false,
+                  "einde": "",
+                  "naam": "A. Testpersoon",
+                  "rol": "Eigenaar",
+                  "start": "2021-12-09"
+                }
+              ]
+            },
+            "requested_sections": [
+              "basisregistratie",
+              "contact",
+              "kwalificaties",
+              "erkenningen",
+              "relaties"
+            ],
+            "retrieved_at": "2026-12-19T12:00:00Z",
+            "source_url": "https://www.vektis.nl/agb-register/onderneming-01999100",
+            "status": {
+              "beeindigd": false,
+              "einde": "",
+              "start": "2021-12-09"
+            },
+            "unavailable_sections": []
+          }
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "candidates": [],
+      "outcome": "found",
+      "record": {
+        "agbcode": "01999100",
+        "basisregistratie": {
+          "academische_titel": "",
+          "geboortenaam": "",
+          "geslacht": "",
+          "handelsnamen": [
+            "Praktijk Voorbeeld"
+          ],
+          "naam": "Praktijk Voorbeeld B.V."
+        },
+        "contact": {
+          "adressen": [
+            {
+              "land": "Nederland",
+              "plaats": "Teststad",
+              "postcode": "1234AB",
+              "provincie": "Testprovincie",
+              "soort": "Bezoekadres",
+              "straat": "Teststraat 1"
+            },
+            {
+              "land": "Nederland",
+              "plaats": "Teststad",
+              "postcode": "1234CD",
+              "provincie": "Testprovincie",
+              "soort": "Correspondentieadres",
+              "straat": "Postbus 1"
+            }
+          ],
+          "email": "info@praktijkvoorbeeld.example",
+          "telefoon": "0101234567"
+        },
+        "erkenningen": [
+          {
+            "einde": "",
+            "naam": "Inschrijving handelsregister",
+            "nummer": "12345678",
+            "start": "2021-12-09"
+          },
+          {
+            "einde": "",
+            "naam": "WTZA meldplicht",
+            "nummer": "",
+            "start": "2021-12-31"
+          }
+        ],
+        "kwalificaties": [
+          {
+            "code": "0100",
+            "einde": "",
+            "naam": "Huisartsenpraktijk",
+            "start": "2021-12-09"
+          }
+        ],
+        "naam": "Praktijk Voorbeeld B.V.",
+        "record_type": "onderneming",
+        "relaties": {
+          "arbeidsrelaties": [],
+          "onderneming": null,
+          "ondernemingen": [
+            {
+              "adres": "",
+              "agbcode": "01999101",
+              "beeindigd": false,
+              "einde": "",
+              "naam": "Praktijk Voorbeeld Noord B.V.",
+              "rol": "Samenwerkingsverband",
+              "start": "2023-01-01"
+            }
+          ],
+          "vestigingen": [
+            {
+              "adres": "Teststraat 1 1234AB Teststad",
+              "agbcode": "71999001",
+              "beeindigd": false,
+              "einde": "",
+              "naam": "Praktijk Voorbeeld B.V.",
+              "rol": "",
+              "start": "2021-12-09"
+            }
+          ],
+          "zorgverleners": [
+            {
+              "adres": "",
+              "agbcode": "01999001",
+              "beeindigd": false,
+              "einde": "",
+              "naam": "A. Testpersoon",
+              "rol": "Eigenaar",
+              "start": "2021-12-09"
+            }
+          ]
+        },
+        "requested_sections": [
+          "basisregistratie",
+          "contact",
+          "kwalificaties",
+          "erkenningen",
+          "relaties"
+        ],
+        "retrieved_at": "2026-12-19T12:00:00Z",
+        "source_url": "https://www.vektis.nl/agb-register/onderneming-01999100",
+        "status": {
+          "beeindigd": false,
+          "einde": "",
+          "start": "2021-12-09"
+        },
+        "unavailable_sections": []
+      }
+    }
+  }
+}

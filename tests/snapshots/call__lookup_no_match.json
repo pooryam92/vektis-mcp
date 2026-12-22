@@ -1,0 +1,18 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "entity_kind": "organisatie",
+          "results": []
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "entity_kind": "organisatie",
+      "results": []
+    }
+  }
+}

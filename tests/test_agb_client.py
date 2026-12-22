@@ -1,18 +1,11 @@
-"""Tests for the AGB source client: pacing, sessions, redirects, retries.
-
-Every test drives the real client through ``httpx.MockTransport`` with a
-stateful handler that records the request sequence, so the form body, the
-cookies and the hop order are asserted on the wire. Time is faked through the
-pacer (the client borrows the pacer's clock and sleep), so backoff and deadline
-tests run instantly.
-"""
-
 from __future__ import annotations
 
-import anyio
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 
+import anyio
+import anyio.lowlevel
 import httpx
 import pytest
 
@@ -45,7 +38,7 @@ EXPIRED_HTML = fixture("session_expired.html")
 
 
 class FakeTime:
-    """A monotonic clock that only advances when something sleeps."""
+    """Advances only when something sleeps."""
 
     def __init__(self, start: float = 1000.0) -> None:
         self.now = start
@@ -61,8 +54,6 @@ class FakeTime:
 
 
 class Source:
-    """Records every request and answers through the given handler."""
-
     def __init__(self, handler) -> None:
         self._handler = handler
         self.requests: list[httpx.Request] = []
@@ -102,8 +93,6 @@ def happy(
     results: str = RESULTS_HTML,
     cookie: str = "sess-1",
 ):
-    """The verified live flow: form GET 200, POST 302, redirect GET 200."""
-
     def handler(request: httpx.Request, n: int) -> httpx.Response:
         url = str(request.url)
         if request.method == "GET" and url == FORM_URL:
@@ -135,9 +124,6 @@ ORGANISATIE = SearchCriteria(
 )
 
 
-# -- happy path --------------------------------------------------------------
-
-
 async def test_search_happy_path_follows_form_post_redirect():
     client, source, _ = build(happy())
 
@@ -149,10 +135,20 @@ async def test_search_happy_path_follows_form_post_redirect():
         ("GET", RESULTS_URL),
     ]
     assert page.html == RESULTS_HTML
-    assert page.url == RESULTS_URL  # the #resultaten fragment is dropped
+    assert page.url == RESULTS_URL
     assert page.status_code == 200
     assert page.fetched_at.tzinfo is not None
     assert page.fetched_at.utcoffset().total_seconds() == 0
+
+
+async def test_fetch_time_comes_from_the_injected_clock():
+    frozen = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+    source = Source(happy())
+    client = AgbClient(Settings(), Pacer(0.0), transport=httpx.MockTransport(source), now=lambda: frozen)
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.fetched_at == frozen
 
 
 async def test_search_post_body_encoding_and_headers():
@@ -187,13 +183,15 @@ async def test_search_organisatie_sends_location_fields_and_both_tab_value():
     await client.search(ORGANISATIE)
 
     assert source.bodies() == [
-        f"_token={FIXTURE_TOKEN}"
-        "&zorgpartijtype=onderneming%2Cvestiging"
-        "&agbcode="
-        "&zorgsoort=01"
-        "&plaats=Assen"
-        "&postcode=9403"
-        "&kvknummer="
+        (
+            f"_token={FIXTURE_TOKEN}"
+            "&zorgpartijtype=onderneming%2Cvestiging"
+            "&agbcode="
+            "&zorgsoort=01"
+            "&plaats=Assen"
+            "&postcode=9403"
+            "&kvknummer="
+        )
     ]
 
 
@@ -214,9 +212,6 @@ async def test_search_rejects_unknown_side_before_any_request():
     with pytest.raises(InvalidInput):
         await client.search(SearchCriteria(side="beide"))  # type: ignore[arg-type]
     assert source.requests == []
-
-
-# -- cookies and isolation ---------------------------------------------------
 
 
 async def test_form_cookies_ride_along_on_the_post_and_redirect():
@@ -260,20 +255,15 @@ async def test_concurrent_searches_do_not_share_cookies_or_tokens():
     assert [p.status_code for p in pages] == [200, 200]
     assert forms == 2
     assert len(pairs) == 2
-    # Every POST carries exactly the cookie issued by its own form GET.
     assert sorted(pairs) == [
         ("TOKEN1", "vektis_session=sess1"),
         ("TOKEN2", "vektis_session=sess2"),
     ]
-    # Two different criteria, two different transactions, no crossover.
     posted_bodies = source.bodies()
     assert len(set(posted_bodies)) == 2
     for body, (_, cookie) in zip(posted_bodies, pairs, strict=True):
         other = "sess2" if "sess1" in (cookie or "") else "sess1"
         assert other not in (cookie or "")
-
-
-# -- token -------------------------------------------------------------------
 
 
 async def test_missing_token_is_a_parse_error():
@@ -294,11 +284,8 @@ async def test_token_comes_from_the_form_input_not_the_head_meta():
 
     body = source.bodies()[0]
     assert FIXTURE_TOKEN in body
-    assert "TESTCSRFMETATOKEN" in form_html()  # the decoy really is in the page
+    assert "TESTCSRFMETATOKEN" in form_html()
     assert "TESTCSRFMETATOKEN" not in body
-
-
-# -- session expiry ----------------------------------------------------------
 
 
 def expiring_handler(*, expiries: int, status: int = 419, body: str = EXPIRED_HTML):
@@ -331,7 +318,6 @@ async def test_419_on_post_restarts_the_whole_transaction_once():
         ("POST", RESULTS_URL),
         ("GET", RESULTS_URL),
     ]
-    # A fresh token per transaction, so the restart is a real new session.
     assert source.bodies()[0] != source.bodies()[1]
 
 
@@ -381,6 +367,76 @@ async def test_challenge_page_on_200_is_blocked():
     assert len(source.requests) == 1
 
 
+async def test_vektis_606_error_page_on_the_form_is_blocked_and_not_retried():
+    """The 606 page has no _token: a block, not a parse error."""
+    blocked = fixture("blocked_606.html")
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, html=blocked)
+
+    client, source, clock = build(handler, settings=Settings(max_retries=5))
+
+    with pytest.raises(SourceBlocked, match="foutcode 606"):
+        await client.search(ZORGVERLENER)
+    assert len(source.requests) == 1
+    assert clock.sleeps == []
+
+
+async def test_vektis_606_error_page_on_a_detail_page_is_blocked():
+    blocked = fixture("blocked_606.html")
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, html=blocked)
+
+    client, source, _ = build(handler)
+
+    with pytest.raises(SourceBlocked, match="Do not retry right away"):
+        await client.fetch_record(RECORD_URL)
+    assert len(source.requests) == 1
+
+
+async def test_results_page_echoing_foutcode_606_in_the_search_field_is_not_blocked():
+    echoed = fixture("search_results_zorgverlener.html").replace(
+        'name="agbcode" value="Testpersoon"', 'name="agbcode" value="foutcode 606"'
+    )
+    assert 'value="foutcode 606"' in echoed
+    client, _, _ = build(happy(results=echoed))
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.html == echoed
+
+
+async def test_vektis_606_heading_split_across_lines_is_blocked():
+    blocked = fixture("blocked_606.html").replace("(foutcode 606)", "(foutcode\n        606)")
+    blocked = blocked.replace("de foutcode 606.", "de foutcode.")
+    assert "foutcode 606" not in blocked
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, html=blocked)
+
+    client, _, _ = build(handler)
+
+    with pytest.raises(SourceBlocked, match="foutcode 606"):
+        await client.fetch_record(RECORD_URL)
+
+
+async def test_vektis_606_page_with_a_mixed_case_content_type_is_blocked():
+    blocked = fixture("blocked_606.html")
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=blocked.encode(),
+            headers={"content-type": "Text/HTML; charset=utf-8"},
+        )
+
+    client, _, _ = build(handler)
+
+    with pytest.raises(SourceBlocked, match="foutcode 606"):
+        await client.fetch_record(RECORD_URL)
+
+
 async def test_redirect_back_to_the_form_is_treated_as_expiry_then_unavailable():
     def handler(request: httpx.Request, n: int) -> httpx.Response:
         if request.method == "GET" and str(request.url) == FORM_URL:
@@ -391,16 +447,129 @@ async def test_redirect_back_to_the_form_is_treated_as_expiry_then_unavailable()
 
     with pytest.raises(SourceUnavailable, match="twice"):
         await client.search(ZORGVERLENER)
-    # Two transactions, and no request is wasted on the form redirect target.
-    assert source.trail == [
-        ("GET", FORM_URL),
-        ("POST", RESULTS_URL),
-        ("GET", FORM_URL),
-        ("POST", RESULTS_URL),
-    ]
+    # Each transaction reads the form once to rule out a validation error.
+    one_transaction = [("GET", FORM_URL), ("POST", RESULTS_URL), ("GET", FORM_URL)]
+    assert source.trail == one_transaction * 2
 
 
-# -- redirects ---------------------------------------------------------------
+async def test_form_page_redirect_is_followed():
+    moved = f"{FORM_URL}?lang=nl"
+    plain = happy()
+
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        if str(request.url) == FORM_URL:
+            return httpx.Response(302, headers={"location": moved})
+        if str(request.url) == moved:
+            return httpx.Response(200, html=form_html())
+        return plain(request, n)
+
+    client, source, _ = build(handler)
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.status_code == 200
+    assert source.trail[:3] == [("GET", FORM_URL), ("GET", moved), ("POST", RESULTS_URL)]
+
+
+async def test_form_page_redirect_loop_is_unavailable_not_a_parse_error():
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(302, headers={"location": FORM_URL})
+
+    client, source, _ = build(handler, settings=Settings(max_retries=0))
+
+    with pytest.raises(SourceUnavailable, match="kept redirecting"):
+        await client.search(ZORGVERLENER)
+    assert len(source.requests) == 1 + MAX_REDIRECTS
+
+
+async def test_results_redirecting_back_to_the_form_is_expiry_then_unavailable():
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        url = str(request.url)
+        if request.method == "GET" and url == FORM_URL:
+            return httpx.Response(200, html=form_html(f"TOKEN{n}"))
+        if request.method == "POST":
+            return httpx.Response(302, headers={"location": f"{RESULTS_URL}#resultaten"})
+        return httpx.Response(302, headers={"location": FORM_URL})
+
+    client, source, _ = build(handler)
+
+    with pytest.raises(SourceUnavailable, match="twice"):
+        await client.search(ZORGVERLENER)
+    # No extra request for the form reached through the redirect.
+    one_transaction = [("GET", FORM_URL), ("POST", RESULTS_URL), ("GET", RESULTS_URL), ("GET", FORM_URL)]
+    assert source.trail == one_transaction * 2
+
+
+INVALID_FORM_HTML = fixture("search_form_invalid.html")
+
+
+def rejecting_handler(rejected_form: str = INVALID_FORM_HTML):
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        url = str(request.url)
+        if request.method == "GET" and url == FORM_URL:
+            return httpx.Response(200, html=rejected_form if n > 1 else form_html())
+        if request.method == "POST" and url == RESULTS_URL:
+            return httpx.Response(302, headers={"location": FORM_URL})
+        raise AssertionError(f"unexpected request {request.method} {url}")
+
+    return handler
+
+
+async def test_source_side_validation_is_invalid_input_not_expiry():
+    client, source, _ = build(rejecting_handler())
+
+    with pytest.raises(InvalidInput) as caught:
+        await client.search(SearchCriteria(side="organisatie", plaats="Damwâld"))
+
+    message = str(caught.value)
+    assert message.startswith("Vektis rejected plaats: 'Het veld plaats bevat een ongeldig formaat.'")
+    assert "Hertogenbosch" in message
+    assert "postcode" not in message and "query" not in message
+    assert "Damwâld" not in message
+    # No restart: the rejection would only repeat.
+    assert source.trail == [("GET", FORM_URL), ("POST", RESULTS_URL), ("GET", FORM_URL)]
+
+
+async def test_source_side_validation_names_the_tool_argument_for_agbcode():
+    flagged = INVALID_FORM_HTML.replace('class="form-control"\n', 'class="form-control is-invalid"\n', 1)
+    assert flagged != INVALID_FORM_HTML
+    client, _, _ = build(rejecting_handler(flagged))
+
+    with pytest.raises(InvalidInput, match=r"^Vektis rejected query: 'Deze naam.*'; plaats: 'Het veld plaats"):
+        await client.search(ORGANISATIE)
+
+
+async def test_source_side_validation_of_a_code_field_gets_a_code_hint():
+    flagged = INVALID_FORM_HTML.replace('class="form-control  is-invalid "', 'class="form-control "', 1).replace(
+        'class="form-control "\n                                    id="frmInputKvknummer"',
+        'class="form-control is-invalid"\n                                    id="frmInputKvknummer"',
+        1,
+    )
+    assert 'is-invalid "' not in flagged and 'class="form-control is-invalid"' in flagged
+    client, _, _ = build(rejecting_handler(flagged))
+
+    with pytest.raises(InvalidInput) as caught:
+        await client.search(SearchCriteria(side="organisatie", kvknummer="12345678"))
+
+    message = str(caught.value)
+    assert message.startswith("Vektis rejected kvknummer")
+    assert "agb_lookup_codes" in message
+    assert "spelling" not in message and "Hertogenbosch" not in message
+
+
+async def test_source_side_validation_of_several_fields_joins_their_hints():
+    flagged = INVALID_FORM_HTML.replace(
+        'class="form-control "\n                                    id="frmInputKvknummer"',
+        'class="form-control is-invalid"\n                                    id="frmInputKvknummer"',
+        1,
+    )
+    client, _, _ = build(rejecting_handler(flagged))
+
+    with pytest.raises(InvalidInput) as caught:
+        await client.search(SearchCriteria(side="organisatie", plaats="Damwâld", kvknummer="12345678"))
+
+    message = str(caught.value)
+    assert "Hertogenbosch" in message and "agb_lookup_codes" in message
 
 
 async def test_redirect_loop_beyond_the_bound_is_unavailable():
@@ -414,9 +583,21 @@ async def test_redirect_loop_beyond_the_bound_is_unavailable():
 
     with pytest.raises(SourceUnavailable, match="redirect"):
         await client.search(ZORGVERLENER)
-    # form GET + POST + exactly MAX_REDIRECTS followed hops, then it stops.
     assert len(source.requests) == 2 + MAX_REDIRECTS
     assert MAX_REDIRECTS == 3
+
+
+async def test_post_redirect_without_a_location_is_unavailable():
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        if request.method == "GET" and str(request.url) == FORM_URL:
+            return httpx.Response(200, html=form_html())
+        return httpx.Response(302)
+
+    client, source, _ = build(handler)
+
+    with pytest.raises(SourceUnavailable, match="without a Location"):
+        await client.search(ZORGVERLENER)
+    assert source.trail == [("GET", FORM_URL), ("POST", RESULTS_URL)]
 
 
 @pytest.mark.parametrize(
@@ -441,9 +622,6 @@ async def test_redirect_off_the_source_origin_is_never_followed(location: str):
     for request in source.requests:
         assert request.url.scheme == "https"
         assert request.url.host == "www.vektis.nl"
-
-
-# -- retries -----------------------------------------------------------------
 
 
 def failing_handler(*, status: int, failures: int, headers: dict[str, str] | None = None):
@@ -477,7 +655,7 @@ async def test_503_then_200_retries_the_whole_transaction_with_backoff():
         ("GET", RESULTS_URL),
     ]
     assert len(clock.sleeps) == 1
-    assert 0.5 <= clock.sleeps[0] <= 0.625  # base 0.5 s plus bounded jitter
+    assert 0.5 <= clock.sleeps[0] <= 0.625
 
 
 async def test_429_retry_after_is_honoured_exactly():
@@ -490,6 +668,45 @@ async def test_429_retry_after_is_honoured_exactly():
 
     assert page.status_code == 200
     assert clock.sleeps == [2.0]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf"])
+async def test_non_finite_retry_after_falls_back_to_the_backoff(value: str):
+    client, _, clock = build(
+        failing_handler(status=429, failures=1, headers={"retry-after": value}),
+        settings=Settings(max_retries=1),
+        interval=0.0,
+    )
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.status_code == 200
+    assert len(clock.sleeps) == 1
+    assert 0.5 <= clock.sleeps[0] <= 0.625
+
+
+async def test_http_date_retry_after_falls_back_to_the_backoff():
+    client, _, clock = build(
+        failing_handler(status=503, failures=1, headers={"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}),
+        interval=0.0,
+    )
+
+    await client.search(ZORGVERLENER)
+
+    assert len(clock.sleeps) == 1
+    assert 0.5 <= clock.sleeps[0] <= 0.625
+
+
+async def test_negative_retry_after_retries_without_waiting():
+    client, _, clock = build(
+        failing_handler(status=429, failures=1, headers={"retry-after": "-5"}),
+        interval=0.0,
+    )
+
+    page = await client.search(ZORGVERLENER)
+
+    assert page.status_code == 200
+    assert clock.sleeps == [0.0]
 
 
 async def test_backoff_doubles_and_then_exhausts():
@@ -519,6 +736,17 @@ async def test_transport_errors_are_retried_then_reported():
     assert len(source.requests) == 2
 
 
+async def test_corrupt_compressed_body_is_retried_then_reported():
+    def handler(request: httpx.Request, n: int) -> httpx.Response:
+        return httpx.Response(200, headers={"content-encoding": "gzip"}, content=b"not gzip at all")
+
+    client, source, _ = build(handler, settings=Settings(max_retries=1), interval=0.0)
+
+    with pytest.raises(SourceUnavailable, match="DecodingError"):
+        await client.search(ZORGVERLENER)
+    assert len(source.requests) == 2
+
+
 async def test_other_4xx_reports_its_status():
     def handler(request: httpx.Request, n: int) -> httpx.Response:
         if request.method == "GET" and str(request.url) == FORM_URL:
@@ -532,11 +760,7 @@ async def test_other_4xx_reports_its_status():
     assert len(source.requests) == 2
 
 
-# -- deadline ----------------------------------------------------------------
-
-
 async def test_deadline_counts_pacing_time():
-    # Three paced requests at 2 s apart need 4 s of waiting; the budget is 3 s.
     settings = Settings(http_timeout_seconds=1, tool_deadline_seconds=3)
     client, source, clock = build(happy(), settings=settings, interval=2.0)
 
@@ -548,7 +772,7 @@ async def test_deadline_counts_pacing_time():
 
 
 async def test_deadline_refuses_a_backoff_it_cannot_afford():
-    settings = Settings(http_timeout_seconds=1, tool_deadline_seconds=1.2)
+    settings = Settings(http_timeout_seconds=1, tool_deadline_seconds=1.2, request_interval_seconds=0)
     client, _, clock = build(
         failing_handler(status=503, failures=99, headers={"retry-after": "30"}),
         settings=settings,
@@ -557,10 +781,7 @@ async def test_deadline_refuses_a_backoff_it_cannot_afford():
 
     with pytest.raises(SourceUnavailable, match="deadline"):
         await client.search(ZORGVERLENER)
-    assert clock.sleeps == []  # never slept past the budget
-
-
-# -- pacing ------------------------------------------------------------------
+    assert clock.sleeps == []
 
 
 async def test_pacer_spaces_every_request_start():
@@ -569,7 +790,7 @@ async def test_pacer_spaces_every_request_start():
     await client.search(ZORGVERLENER)
 
     assert len(source.requests) == 3
-    assert clock.sleeps == [1.5, 1.5]  # N requests, N-1 waits
+    assert clock.sleeps == [1.5, 1.5]
     assert clock.now == 1000.0 + 2 * 1.5
 
 
@@ -580,8 +801,7 @@ async def test_pacer_paces_across_clients_and_operations():
         return httpx.Response(200, html=fixture("record_zorgverlener.html"))
 
     await client.search(ZORGVERLENER)
-    # Same pacer, a brand new transaction-scoped client: still paced.
-    source._handler = record  # noqa: SLF001 - swap the script, keep the recorder
+    source._handler = record
     await client.fetch_record(RECORD_URL)
 
     assert len(source.requests) == 4
@@ -597,7 +817,7 @@ async def test_pacer_releases_its_lock_when_a_waiter_is_cancelled():
         await blocked.wait()
 
     pacer = Pacer(1.0, clock=lambda: 1000.0, sleep=sleep)
-    await pacer.wait()  # claims the first slot, no sleep
+    await pacer.wait()
 
     waiter = asyncio.create_task(pacer.wait())
     await released.wait()
@@ -608,7 +828,6 @@ async def test_pacer_releases_its_lock_when_a_waiter_is_cancelled():
         await waiter
     assert not pacer.locked
 
-    # The next waiter can still take the lock.
     pacer.sleep = lambda seconds: asyncio.sleep(0)
     await asyncio.wait_for(pacer.wait(), 1)
     assert not pacer.locked
@@ -622,9 +841,6 @@ async def test_pacer_rejects_a_negative_interval():
 async def test_pacer_from_settings_uses_the_configured_interval():
     pacer = Pacer.from_settings(Settings(request_interval_seconds=2.5))
     assert pacer.interval_seconds == 2.5
-
-
-# -- fetch_record ------------------------------------------------------------
 
 
 async def test_fetch_record_makes_a_single_sessionless_get():
@@ -653,9 +869,7 @@ async def test_fetch_record_returns_404_pages_as_a_source_page():
 
     client, source, _ = build(handler)
 
-    page = await client.fetch_record(
-        "https://www.vektis.nl/agb-register/zorgverlener-99999999"
-    )
+    page = await client.fetch_record("https://www.vektis.nl/agb-register/zorgverlener-99999999")
 
     assert page.status_code == 404
     assert page.html == html
@@ -723,15 +937,10 @@ async def test_fetch_record_follows_one_bounded_redirect():
 
     client, source, _ = build(handler)
 
-    page = await client.fetch_record(
-        "https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d"
-    )
+    page = await client.fetch_record("https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d")
 
     assert page.url == target
     assert len(source.requests) == 2
-
-
-# -- client lifecycle --------------------------------------------------------
 
 
 @pytest.fixture
@@ -789,7 +998,7 @@ async def test_client_is_closed_and_the_pacer_freed_on_cancellation(closes: list
     client = AgbClient(Settings(), pacer, transport=httpx.MockTransport(source))
 
     task = asyncio.create_task(client.search(ZORGVERLENER))
-    await waiting.wait()  # the form GET is done; the POST is waiting on the pacer
+    await waiting.wait()
     assert len(source.requests) == 1
 
     task.cancel()
@@ -798,9 +1007,6 @@ async def test_client_is_closed_and_the_pacer_freed_on_cancellation(closes: list
 
     assert len(closes) == 1
     assert not pacer.locked
-
-
-# -- logging hygiene ---------------------------------------------------------
 
 
 async def test_logs_carry_mechanics_but_never_query_token_or_html(
@@ -828,14 +1034,14 @@ async def test_logs_carry_mechanics_but_never_query_token_or_html(
 
 
 class ClosingTransport(httpx.MockTransport):
-    """A transport whose close has a checkpoint, like a real connection pool."""
+    """Close has a checkpoint, like a real connection pool."""
 
     def __init__(self, handler) -> None:
         super().__init__(handler)
         self.closed = False
 
     async def aclose(self) -> None:
-        await anyio.sleep(0)
+        await anyio.lowlevel.checkpoint()
         self.closed = True
 
 
@@ -855,7 +1061,7 @@ async def _cancel_mid_request(cancel) -> ClosingTransport:
 
 
 async def test_transaction_close_survives_anyio_cancellation():
-    """The MCP SDK cancels a tool call through anyio; close must still finish."""
+    """The MCP SDK cancels tool calls through anyio."""
 
     async def cancel(call, in_flight: asyncio.Event) -> None:
         async with anyio.create_task_group() as group:

@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "Invalid arguments for agb_search_zorgverleners: query must contain an AGB-code or a name (got ' ')",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}

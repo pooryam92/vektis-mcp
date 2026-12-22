@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": -32603,
+    "message": "Unknown entity_kind 'ziekenhuis'; expected zorgverlener or organisatie."
+  }
+}

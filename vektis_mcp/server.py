@@ -1,53 +1,50 @@
-"""Vektis MCP server: AGB-register tools for now; see ROADMAP.md for the rest.
-
-This module owns the public MCP surface and nothing else. The tool schemas below
-are the contract (see docs/tools.md); the bodies only
-normalize input, call `AgbService`, and translate domain errors into MCP tool
-errors. Validated settings, the process-wide pacer, the source client and the
-service are built in the FastMCP lifespan — never at import time — so importing
-this module never touches the network and both transports share one pacer.
-
-Run:
-    uv run vektis-mcp
-    uv run vektis-mcp --transport streamable-http --host 127.0.0.1 --port 8000
-
-With stdio the MCP client launches this as a subprocess: stdout carries protocol
-messages only and every log line goes to stderr (configured in cli.py). Over
-Streamable HTTP the SDK's own runner serves the MCP endpoint at /mcp.
-"""
+"""The public MCP surface (contract: docs/tools.md): schemas, input cleanup, error translation."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+from typing import Annotated, Any
 
 import httpx
-from mcp.server.fastmcp import Context, FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
-from pydantic import Field
+from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ResourceError, ToolError, ValidationError
+from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from pydantic import BeforeValidator, Field
+from pydantic import ValidationError as PydanticValidationError
 
 from . import codes
 from .agb.client import AgbClient
 from .agb.errors import InvalidInput, ParseError, SourceBlocked, SourceUnavailable
 from .agb.pacing import Pacer
 from .agb.service import AgbService, build_search_criteria
+from .agb.shared_pacing import SharedPacer, default_state_path
 from .codes import (
     ZORGSOORT_ORGANISATIE_DESC,
     ZORGSOORT_ZORGVERLENER_DESC,
     ZorgsoortOrganisatie,
     ZorgsoortZorgverlener,
 )
-from .models import CodeLookupResponse, RecordResponse, RecordSection, RecordType, SearchResponse, Side
+from .models import (
+    CodeLookupResponse,
+    OrganisatieSearchResponse,
+    RecordResponse,
+    RecordSection,
+    RecordType,
+    SearchResponse,
+    Side,
+)
 from .settings import Settings
+from .text import drop_format_chars
 
 logger = logging.getLogger("vektis_mcp.server")
 
-#: Prefix added to the message of every source-side failure, so an MCP client can
-#: tell a transient outage from a block from a layout change without parsing prose.
 _ERROR_CATEGORY = {
     SourceUnavailable: "source_unavailable",
     SourceBlocked: "source_blocked",
@@ -55,66 +52,50 @@ _ERROR_CATEGORY = {
 }
 
 
-# --- lifespan ----------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class AppContext:
-    """What one server process shares across every tool call."""
-
     settings: Settings
     pacer: Pacer
     service: AgbService
 
 
-#: Test seam. `configure(transport=...)` installs an `httpx` transport that the
-#: lifespan hands to the `AgbClient`, which is how the tool tests drive the real
-#: server against fixtures. Left None in production, so the client builds its own
-#: transport per transaction.
+#: Test seam; None in production.
 _transport_override: httpx.AsyncBaseTransport | None = None
+_now_override: Callable[[], datetime] | None = None
+_pacing_file_override: Path | None = None
 
 
-def configure(transport: httpx.AsyncBaseTransport | None) -> None:
-    """Install (or clear) the HTTP transport the next lifespan will use."""
-    global _transport_override
+def configure(
+    transport: httpx.AsyncBaseTransport | None,
+    *,
+    now: Callable[[], datetime] | None = None,
+    pacing_file: Path | None = None,
+) -> None:
+    """Set or clear the test transport, clock and pacing file for the next lifespan.
+
+    A transport without a pacing file keeps tests off the user's real one.
+    """
+    global _transport_override, _now_override, _pacing_file_override
     _transport_override = transport
+    _now_override = now
+    _pacing_file_override = pacing_file
 
 
-#: The process-wide pacer, keyed by the event loop it was built on. Over
-#: Streamable HTTP the SDK enters the lifespan once per *session*, not once per
-#: process, so building the pacer inside the lifespan would hand every connected
-#: client its own request budget. Keying by loop keeps one pacer per process in
-#: production (one loop) while letting each test's fresh loop start clean.
-_shared_pacer: tuple[asyncio.AbstractEventLoop, Pacer] | None = None
-
-
-def _process_pacer(settings: Settings) -> Pacer:
-    """Return the pacer every session on this event loop shares."""
-    global _shared_pacer
-    loop = asyncio.get_running_loop()
-    if _shared_pacer is None or _shared_pacer[0] is not loop:
-        _shared_pacer = (loop, Pacer.from_settings(settings))
-    elif _shared_pacer[1].interval_seconds != settings.request_interval_seconds:
-        logger.warning(
-            "event=pacer_reused configured_interval=%.2fs active_interval=%.2fs",
-            settings.request_interval_seconds,
-            _shared_pacer[1].interval_seconds,
-        )
-    return _shared_pacer[1]
+def _build_pacer(settings: Settings) -> Pacer:
+    if _transport_override is not None and _pacing_file_override is None:
+        return Pacer.from_settings(settings)
+    return SharedPacer(
+        settings.request_interval_seconds,
+        _pacing_file_override or default_state_path(),
+        max_wait_seconds=settings.tool_deadline_seconds,
+    )
 
 
 @asynccontextmanager
 async def lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
-    """Build settings, the shared pacer and one service for this session.
-
-    Settings are validated here, so a misconfigured environment fails at startup
-    rather than on the first tool call. Nothing in here performs I/O: the client
-    opens a transaction-scoped `httpx.AsyncClient` per request instead. The
-    pacer comes from `_process_pacer`, so concurrent HTTP sessions share it.
-    """
     settings = Settings.from_env()
-    pacer = _process_pacer(settings)
-    service = AgbService(AgbClient(settings, pacer, transport=_transport_override))
+    pacer = _build_pacer(settings)
+    service = AgbService(AgbClient(settings, pacer, transport=_transport_override, now=_now_override))
     logger.info(
         "event=startup interval=%.2fs timeout=%.0fs deadline=%.0fs retries=%d",
         settings.request_interval_seconds,
@@ -128,59 +109,125 @@ async def lifespan(server: FastMCP) -> AsyncIterator[AppContext]:
         logger.info("event=shutdown")
 
 
+def _package_version() -> str:
+    try:
+        return version("vektis-mcp")
+    except PackageNotFoundError:  # pragma: no cover - running from an uninstalled tree
+        return "0+unknown"
+
+
+#: Replaces pydantic's regex and URL in schema failures.
+_ARGUMENT_HINTS = {
+    "agbcode": "must be exactly eight digits, leading zeros included, e.g. '01000451'",
+    "postcode": "needs four digits, optionally followed by two letters, e.g. '9403' or '9403AA'",
+    "kvknummer": "must be 1 to 12 digits, e.g. '12345678'",
+    "zorgsoort": "must be a two-digit code, e.g. '01'",
+    "query": "must contain an AGB-code or a name",
+}
+_HINTED_ERROR_TYPES = frozenset({"string_pattern_mismatch", "string_too_short"})
+
+
+def _plain_validation_message(tool: str, error: PydanticValidationError) -> str:
+    problems: list[str] = []
+    for item in error.errors(include_url=False):
+        loc = ".".join(str(part) for part in item["loc"]) or "arguments"
+        hint = _ARGUMENT_HINTS.get(str(item["loc"][0])) if item["loc"] else None
+        if hint and item["type"] in _HINTED_ERROR_TYPES:
+            got = repr(item.get("input"))
+            if len(got) > 40:
+                got = got[:39] + "…"
+            problems.append(f"{loc} {hint} (got {got})")
+        else:
+            problems.append(f"{loc}: {item['msg']}")
+    return f"Invalid arguments for {tool}: " + "; ".join(problems)
+
+
+class PlainValidationErrors(Middleware):
+    async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
+        try:
+            return await call_next(context)
+        except ValidationError as exc:
+            cause = exc.__cause__
+            if isinstance(cause, PydanticValidationError):
+                raise ValidationError(_plain_validation_message(context.message.name, cause)) from cause
+            raise
+
+
+def _visible(value: object) -> object:
+    return drop_format_chars(value) if isinstance(value, str) else value
+
+
+#: The pattern sits inside the type, ahead of the cleanup validator, so it stays in the JSON schema.
+PostcodeStr = Annotated[str, Field(pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$"), BeforeValidator(_visible)]
+KvknummerStr = Annotated[str, Field(pattern=r"^[0-9]{1,12}$"), BeforeValidator(_visible)]
+AgbcodeStr = Annotated[str, Field(pattern=r"^[0-9]{8}$"), BeforeValidator(_visible)]
+ZorgsoortCodeStr = Annotated[str, Field(pattern=r"^[0-9]{2}$"), BeforeValidator(_visible)]
+
+
+_LIVE_TOOL = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": True}
+_OFFLINE_TOOL = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}
+
+
 mcp = FastMCP(
     "vektis",
     instructions=(
         "Search and read the public Vektis AGB-register. "
         "agb_search_zorgverleners finds individual care providers; "
         "agb_search_organisaties finds ondernemingen (legal entities) and vestigingen (locations). "
-        "Follow up with agb_get_record for a profile and optional detail sections. "
-        "When source_truncated is true, narrow with zorgsoort or organisation location filters. Search returns candidates, not confirmed identities. Use agb_lookup_codes to discover filter codes."
+        "Follow up with agb_get_record for a profile and optional detail sections: "
+        "contact (addresses, telefoon, e-mail; organisations only), erkenningen (BIG, KvK-nummer, WTZA) "
+        "and relaties (linked zorgverleners, vestigingen, ondernemingen). "
+        "When source_truncated is true, narrow with zorgsoort or organisation location filters. "
+        "When ended_hidden is above 0, ended records matched too; pass include_ended=true to see them. "
+        "Search returns candidates, not confirmed identities. Use agb_lookup_codes to discover filter codes. "
+        "A source_blocked error means Vektis is refusing this IP; do not retry right away."
     ),
-    streamable_http_path="/mcp",
+    version=_package_version(),
     lifespan=lifespan,
+    middleware=[PlainValidationErrors()],
+    mask_error_details=True,
 )
 
 
 def _service(ctx: Context) -> AgbService:
-    """The process-wide service, from the lifespan context."""
-    app: AppContext = ctx.request_context.lifespan_context
+    app: AppContext = ctx.lifespan_context  # type: ignore[assignment]
     return app.service
 
 
 @contextmanager
-def _translated_errors() -> Iterator[None]:
-    """Map domain errors onto the MCP tool-error contract.
-
-    Unusable input becomes a `ValueError`; a source outage, a block or a page we
-    could not parse becomes a category-prefixed `ToolError`. FastMCP turns either
-    into an `isError` result whose text carries our message, so the distinction is
-    for readers of this module, not for the wire. What matters is that none of
-    these ever returns an empty result set or a `not_found` record.
-    """
+def _translated_errors(error: type[ToolError | ResourceError] = ToolError) -> Iterator[None]:
+    """Keep expected failure messages visible despite masked details."""
     try:
         yield
     except InvalidInput as exc:
-        raise ValueError(str(exc)) from exc
+        raise error(str(exc)) from exc
     except (SourceUnavailable, SourceBlocked, ParseError) as exc:
-        raise ToolError(f"{_ERROR_CATEGORY.get(type(exc), 'source_error')}: {exc}") from exc
+        raise error(f"{_ERROR_CATEGORY.get(type(exc), 'source_error')}: {exc}") from exc
 
 
-# --- search: zorgverleners ---------------------------------------------------
-
-
-@mcp.tool()
+@mcp.tool(title="Search zorgverleners", annotations=_LIVE_TOOL)
 async def agb_search_zorgverleners(
     ctx: Context,
-    query: str = Field(min_length=1, pattern=r"\S", description="AGB-code or name. Digits match as a substring of the code, letters match the name."),
+    query: str = Field(
+        min_length=1,
+        pattern=r"\S",
+        description="AGB-code or name. Digits match as a substring of the code, letters match the name.",
+    ),
     zorgsoort: ZorgsoortZorgverlener | None = Field(None, description=ZORGSOORT_ZORGVERLENER_DESC),
-    kwalificaties: list[str] | None = Field(None, description="Kwalificatie codes to filter on, e.g. ['0101']. See agb_lookup_codes."),
-    include_ended: bool = Field(False, description="Keep records that have an einddatum."),
-    limit: int = Field(25, ge=1, le=500),
+    kwalificaties: list[str] | None = Field(
+        None,
+        description="Four-digit kwalificatie codes to filter on, e.g. ['0101']; several match any of them. See agb_lookup_codes.",
+    ),
+    include_ended: bool = Field(
+        False,
+        description="Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
+    ),
+    limit: int = Field(25, ge=1, le=500, description="Maximum results to return, 1 to 500. There is no offset."),
 ) -> SearchResponse:
     """Search the AGB-register for individual zorgverleners (huisartsen, tandartsen, fysiotherapeuten, ...).
 
     Results carry initials-only names and no address; use agb_get_record for detail sections.
+    Ended records are hidden unless include_ended is true; ended_hidden counts them.
     """
     with _translated_errors():
         criteria = build_search_criteria(
@@ -193,25 +240,45 @@ async def agb_search_zorgverleners(
         return await _service(ctx).search(criteria, limit)
 
 
-# --- search: ondernemingen en vestigingen ------------------------------------
-
-
-@mcp.tool()
+@mcp.tool(title="Search organisaties", annotations=_LIVE_TOOL)
 async def agb_search_organisaties(
     ctx: Context,
-    query: str | None = Field(None, description="AGB-code or name. Digits match as a substring of the code, letters match the name. May be omitted when filtering on plaats, postcode or kvknummer."),
+    query: str | None = Field(
+        None,
+        description="AGB-code or name. Digits match as a substring of the code, letters match the name. May be omitted when filtering on plaats, postcode or kvknummer.",
+    ),
     zorgsoort: ZorgsoortOrganisatie | None = Field(None, description=ZORGSOORT_ORGANISATIE_DESC),
-    kwalificaties: list[str] | None = Field(None, description="Kwalificatie codes to filter on, e.g. ['0100']. See agb_lookup_codes."),
-    plaats: str | None = Field(None, description="City name."),
-    postcode: str | None = Field(None, description="Four digits, optionally followed by two letters, e.g. '9403' or '9403AA'.", pattern=r"^[1-9][0-9]{3}\s?([A-Za-z]{2})?$"),
-    kvknummer: str | None = Field(None, description="KvK-nummer, up to 12 digits.", pattern=r"^[0-9]{1,12}$"),
-    include_ended: bool = Field(False, description="Keep records that have an einddatum."),
-    limit: int = Field(25, ge=1, le=500),
-) -> SearchResponse:
+    kwalificaties: list[str] | None = Field(
+        None,
+        description="Four-digit kwalificatie codes to filter on, e.g. ['0100']; several match any of them. See agb_lookup_codes.",
+    ),
+    plaats: str | None = Field(
+        None,
+        description="City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results. Vektis rejects apostrophes, hyphens and accents, and stores official names: search 'Hertogenbosch' for 's-Hertogenbosch, 'Leur' for Etten-Leur, 'Gravenhage' for Den Haag.",
+    ),
+    postcode: PostcodeStr | None = Field(
+        None,
+        description="Postcode prefix: four digits, optionally followed by two letters, e.g. '9403' or '9403AA'.",
+    ),
+    kvknummer: KvknummerStr | None = Field(
+        None,
+        description="KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'. Substring match.",
+    ),
+    include_ended: bool = Field(
+        False,
+        description="Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
+    ),
+    limit: int = Field(25, ge=1, le=500, description="Maximum results to return, 1 to 500. There is no offset."),
+) -> OrganisatieSearchResponse:
     """Search the AGB-register for ondernemingen (businesses) and vestigingen (locations).
 
     Require at least one non-empty query, location, KvK, zorgsoort or kwalificatie criterion.
-    Results include record_type and an address when available.
+    Results include record_type and an address when available, but no KvK-nummer,
+    telefoon or e-mail: read those with agb_get_record (KvK-nummer is in the
+    erkenningen section as 'Inschrijving handelsregister'; telefoon and e-mail in contact).
+    A practice is often listed twice, as onderneming and as vestiging, so results and
+    source_total count records, not practices.
+    Ended records are hidden unless include_ended is true; ended_hidden counts them.
     """
     with _translated_errors():
         criteria = build_search_criteria(
@@ -227,13 +294,10 @@ async def agb_search_organisaties(
         return await _service(ctx).search(criteria, limit)
 
 
-# --- detail -------------------------------------------------------------------
-
-
-@mcp.tool()
+@mcp.tool(title="Get AGB record", annotations=_LIVE_TOOL)
 async def agb_get_record(
     ctx: Context,
-    agbcode: str = Field(description="Eight-digit AGB-code.", pattern=r"^[0-9]{8}$"),
+    agbcode: AgbcodeStr = Field(description="Eight-digit AGB-code, leading zeros included, e.g. '01000451'."),
     record_type: RecordType | None = Field(
         None,
         description="zorgverlener (person), onderneming (business) or vestiging (location). "
@@ -241,27 +305,40 @@ async def agb_get_record(
     ),
     sections: list[RecordSection] | None = Field(
         None,
-        description="Requested sections. Omitted means basisregistratie and kwalificaties; [] means identity and status only.",
+        description="Detail sections to include. "
+        "basisregistratie: naam, handelsnamen, geboortenaam, geslacht, academische titel. "
+        "contact: addresses, telefoon and e-mail; ondernemingen and vestigingen only, "
+        "always unavailable for zorgverleners. "
+        "kwalificaties: four-digit kwalificatie codes with start and einde. "
+        "erkenningen: BIG-registratie (BIG-nummer), 'Inschrijving handelsregister' (the KvK-nummer, in nummer) "
+        "and WTZA meldplicht. "
+        "relaties: linked zorgverleners, vestigingen and ondernemingen, plus the parent onderneming of a vestiging. "
+        "Omitted means basisregistratie and kwalificaties; [] means identity and status only. "
+        "All sections come from the same page, so asking for more costs no extra requests.",
     ),
 ) -> RecordResponse:
     """Retrieve one exact AGB registration, preserving leading zeros.
 
     Return found, not_found or ambiguous. For ambiguous, return candidates to retry
     with record_type. A found record includes identity, status, source_url and
-    retrieved_at. Source failures are tool errors, never not_found responses.
+    retrieved_at. Request sections for more: contact for telefoon, e-mail and
+    addresses; erkenningen for the KvK-nummer ('Inschrijving handelsregister') and
+    BIG-nummer; relaties for who works where. Source failures are tool errors,
+    never not_found responses; a parse_error that names one section can be
+    avoided by retrying without that section.
     """
     with _translated_errors():
         return await _service(ctx).get_record(agbcode, record_type, sections)
 
 
-# --- lookup -------------------------------------------------------------------
-
-
-@mcp.tool()
+@mcp.tool(title="Look up filter codes", annotations=_OFFLINE_TOOL)
 def agb_lookup_codes(
     entity_kind: Side = Field(description="zorgverlener for people or organisatie for businesses and locations."),
-    zorgsoort: str | None = Field(None, description="Optional two-digit parent zorgsoort code.", pattern=r"^[0-9]{2}$"),
-    query: str | None = Field(None, description="Optional code or label substring, matched case-insensitively. Return all matches; never guess an ambiguous label."),
+    zorgsoort: ZorgsoortCodeStr | None = Field(None, description="Optional two-digit parent zorgsoort code."),
+    query: str | None = Field(
+        None,
+        description="Optional code or label substring, matched case-insensitively. Return all matches; never guess an ambiguous label.",
+    ),
 ) -> CodeLookupResponse:
     """Discover zorgsoort and kwalificatie filter codes and labels.
 
@@ -270,15 +347,14 @@ def agb_lookup_codes(
     that zorgsoort. Each kwalificatie includes its parent_code. Unknown parents
     are input errors; an unmatched query returns an empty results list.
     """
-    # Bundled JSON only: no lifespan context and no network needed.
     with _translated_errors():
         return codes.lookup_codes(entity_kind, zorgsoort, query)
 
 
-@mcp.resource("vektis://codes/{side}")
+@mcp.resource("vektis://codes/{side}", title="Zorgsoort and kwalificatie codes", mime_type="application/json")
 def codes_resource(side: str) -> str:
     """Zorgsoorten and their kwalificaties for one side of the register, as JSON."""
-    with _translated_errors():
+    with _translated_errors(ResourceError):
         return json.dumps(codes.side_codes(side), ensure_ascii=False)  # type: ignore[arg-type]
 
 

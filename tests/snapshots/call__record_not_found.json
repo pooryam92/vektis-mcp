@@ -1,0 +1,20 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "candidates": [],
+          "outcome": "not_found",
+          "record": null
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "candidates": [],
+      "outcome": "not_found",
+      "record": null
+    }
+  }
+}

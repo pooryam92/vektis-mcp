@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "Invalid arguments for agb_lookup_codes: zorgsoort must be a two-digit code, e.g. '01' (got '1')",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}

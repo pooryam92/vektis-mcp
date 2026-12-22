@@ -1,5 +1,3 @@
-"""AGB-register source access: constants, errors and internal types."""
-
 from __future__ import annotations
 
 from .constants import BASE_URL, CODE_LENGTH, FORM_URL, RENDER_CAP, RESULTS_URL
@@ -22,11 +20,11 @@ __all__ = [
     "AgbError",
     "InvalidInput",
     "ParseError",
-    "SessionExpired",
-    "SourceBlocked",
-    "SourceUnavailable",
     "ParsedSearchPage",
     "RecordIdentity",
     "SearchCriteria",
+    "SessionExpired",
+    "SourceBlocked",
     "SourcePage",
+    "SourceUnavailable",
 ]

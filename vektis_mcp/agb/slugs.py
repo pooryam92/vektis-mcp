@@ -1,15 +1,6 @@
 """Vestiging URL slugs: the AGB-code as ``hex(base64(code))``.
 
-Search rows blank out the AGB-code column for vestigingen (`-`) and address the
-detail page by the slug instead, so the code only exists inside the URL. Detail
-pages never display a vestiging's own code either. Both URL forms exist live and
-neither redirects to the other (docs/agb-source-notes.md, section 3):
-
-    https://www.vektis.nl/agb-register/vestiging-71999001
-    https://www.vektis.nl/agb-register/vestiging-4e7a45354f546b774d44453d
-
-Decoding is strict on purpose: a code that does not come back as exactly eight
-ASCII digits is a `ParseError`, never a padded or truncated guess.
+Decoding is strict: never pad or truncate to a guess.
 """
 
 from __future__ import annotations
@@ -33,7 +24,6 @@ RECORD_TYPES = ("zorgverlener", "onderneming", "vestiging")
 
 _CODE_RE = re.compile(rf"^[0-9]{{{CODE_LENGTH}}}$")
 _HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{2})+$")
-# Detail URLs are always ``…/agb-register/<type>-<code or slug>``.
 _URL_RE = re.compile(
     r"/agb-register/(zorgverlener|onderneming|vestiging)-([^/?#]+)",
     re.IGNORECASE,
@@ -41,12 +31,7 @@ _URL_RE = re.compile(
 
 
 def decode_vestiging_slug(slug: str) -> str:
-    """Decode a vestiging URL slug to its eight-digit AGB-code.
-
-    Strictly hex -> ASCII base64 -> eight ASCII digits. Anything else, including
-    a plain eight-digit code, raises `ParseError`; use `code_from_record_url`
-    when either form may turn up.
-    """
+    """Decode a slug; a plain code raises too, so use `code_from_record_url` for either form."""
     raw = (slug or "").strip()
     if not raw or not _HEX_RE.match(raw):
         raise ParseError(f"vestiging slug is not even-length hex: {slug!r}")
@@ -61,7 +46,6 @@ def decode_vestiging_slug(slug: str) -> str:
 
 
 def encode_vestiging_slug(agbcode: str) -> str:
-    """Encode an eight-digit AGB-code as the lower-case hex(base64) URL slug."""
     code = (agbcode or "").strip()
     if not _CODE_RE.match(code):
         raise ParseError(f"not an {CODE_LENGTH}-digit AGB-code: {agbcode!r}")
@@ -69,7 +53,6 @@ def encode_vestiging_slug(agbcode: str) -> str:
 
 
 def record_type_from_url(url: str) -> str | None:
-    """Return the record type a detail URL addresses, or None when unrecognized."""
     match = _URL_RE.search(url or "")
     if not match:
         return None
@@ -77,12 +60,7 @@ def record_type_from_url(url: str) -> str | None:
 
 
 def code_from_record_url(url: str) -> str:
-    """Return the eight-digit code a detail URL addresses, or "" when unreadable.
-
-    Accepts both vestiging URL forms: a plain eight-digit tail is used as is, any
-    other tail is decoded as a slug. Raises nothing; the caller decides whether a
-    missing code is fatal.
-    """
+    """The code from either URL form, or "" when unreadable."""
     match = _URL_RE.search(url or "")
     if not match:
         return ""

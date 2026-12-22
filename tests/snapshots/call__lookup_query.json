@@ -1,0 +1,80 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "entity_kind": "organisatie",
+          "results": [
+            {
+              "code": "01",
+              "kind": "zorgsoort",
+              "naam": "Huisartsen",
+              "parent_code": null
+            },
+            {
+              "code": "0100",
+              "kind": "kwalificatie",
+              "naam": "Huisartsenpraktijk",
+              "parent_code": "01"
+            },
+            {
+              "code": "50",
+              "kind": "zorgsoort",
+              "naam": "Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab",
+              "parent_code": null
+            },
+            {
+              "code": "5308",
+              "kind": "kwalificatie",
+              "naam": "Huisarts verplaatste zorg",
+              "parent_code": "53"
+            },
+            {
+              "code": "5321",
+              "kind": "kwalificatie",
+              "naam": "Innovatie experiment voor Huisartsenzorg",
+              "parent_code": "53"
+            }
+          ]
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "entity_kind": "organisatie",
+      "results": [
+        {
+          "code": "01",
+          "kind": "zorgsoort",
+          "naam": "Huisartsen",
+          "parent_code": null
+        },
+        {
+          "code": "0100",
+          "kind": "kwalificatie",
+          "naam": "Huisartsenpraktijk",
+          "parent_code": "01"
+        },
+        {
+          "code": "50",
+          "kind": "zorgsoort",
+          "naam": "Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab",
+          "parent_code": null
+        },
+        {
+          "code": "5308",
+          "kind": "kwalificatie",
+          "naam": "Huisarts verplaatste zorg",
+          "parent_code": "53"
+        },
+        {
+          "code": "5321",
+          "kind": "kwalificatie",
+          "naam": "Innovatie experiment voor Huisartsenzorg",
+          "parent_code": "53"
+        }
+      ]
+    }
+  }
+}

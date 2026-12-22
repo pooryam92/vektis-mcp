@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "Unknown kwalificatie codes for zorgverlener: 9999.",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}

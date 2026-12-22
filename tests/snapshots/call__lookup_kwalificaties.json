@@ -1,0 +1,68 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "entity_kind": "zorgverlener",
+          "results": [
+            {
+              "code": "0101",
+              "kind": "kwalificatie",
+              "naam": "Huisarts",
+              "parent_code": "01"
+            },
+            {
+              "code": "0102",
+              "kind": "kwalificatie",
+              "naam": "Huisarts, medicatiebeoordeling chronisch UR-geneesmiddelgebr",
+              "parent_code": "01"
+            },
+            {
+              "code": "0103",
+              "kind": "kwalificatie",
+              "naam": "Huisarts, Uitsluitend waarnemend",
+              "parent_code": "01"
+            },
+            {
+              "code": "0110",
+              "kind": "kwalificatie",
+              "naam": "Huisarts, Apotheekhoudend",
+              "parent_code": "01"
+            }
+          ]
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "entity_kind": "zorgverlener",
+      "results": [
+        {
+          "code": "0101",
+          "kind": "kwalificatie",
+          "naam": "Huisarts",
+          "parent_code": "01"
+        },
+        {
+          "code": "0102",
+          "kind": "kwalificatie",
+          "naam": "Huisarts, medicatiebeoordeling chronisch UR-geneesmiddelgebr",
+          "parent_code": "01"
+        },
+        {
+          "code": "0103",
+          "kind": "kwalificatie",
+          "naam": "Huisarts, Uitsluitend waarnemend",
+          "parent_code": "01"
+        },
+        {
+          "code": "0110",
+          "kind": "kwalificatie",
+          "naam": "Huisarts, Apotheekhoudend",
+          "parent_code": "01"
+        }
+      ]
+    }
+  }
+}

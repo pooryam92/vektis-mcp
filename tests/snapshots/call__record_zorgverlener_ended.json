@@ -1,0 +1,112 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "candidates": [],
+          "outcome": "found",
+          "record": {
+            "agbcode": "01999009",
+            "basisregistratie": null,
+            "contact": null,
+            "erkenningen": null,
+            "kwalificaties": null,
+            "naam": "B. Testpersoon",
+            "record_type": "zorgverlener",
+            "relaties": {
+              "arbeidsrelaties": [
+                {
+                  "adres": "",
+                  "agbcode": "01999100",
+                  "beeindigd": true,
+                  "einde": "2024-03-04",
+                  "naam": "Praktijk Voorbeeld B.V.",
+                  "rol": "Vrijgevestigd (MTO getekend)",
+                  "start": "2007-01-01"
+                }
+              ],
+              "onderneming": null,
+              "ondernemingen": [],
+              "vestigingen": [
+                {
+                  "adres": "",
+                  "agbcode": "71999001",
+                  "beeindigd": true,
+                  "einde": "2024-03-04",
+                  "naam": "Praktijk Voorbeeld B.V.",
+                  "rol": "Huisarts",
+                  "start": "2007-01-01"
+                }
+              ],
+              "zorgverleners": []
+            },
+            "requested_sections": [
+              "relaties"
+            ],
+            "retrieved_at": "2026-12-19T12:00:00Z",
+            "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999009",
+            "status": {
+              "beeindigd": true,
+              "einde": "2024-03-04",
+              "start": "1973-01-01"
+            },
+            "unavailable_sections": []
+          }
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "candidates": [],
+      "outcome": "found",
+      "record": {
+        "agbcode": "01999009",
+        "basisregistratie": null,
+        "contact": null,
+        "erkenningen": null,
+        "kwalificaties": null,
+        "naam": "B. Testpersoon",
+        "record_type": "zorgverlener",
+        "relaties": {
+          "arbeidsrelaties": [
+            {
+              "adres": "",
+              "agbcode": "01999100",
+              "beeindigd": true,
+              "einde": "2024-03-04",
+              "naam": "Praktijk Voorbeeld B.V.",
+              "rol": "Vrijgevestigd (MTO getekend)",
+              "start": "2007-01-01"
+            }
+          ],
+          "onderneming": null,
+          "ondernemingen": [],
+          "vestigingen": [
+            {
+              "adres": "",
+              "agbcode": "71999001",
+              "beeindigd": true,
+              "einde": "2024-03-04",
+              "naam": "Praktijk Voorbeeld B.V.",
+              "rol": "Huisarts",
+              "start": "2007-01-01"
+            }
+          ],
+          "zorgverleners": []
+        },
+        "requested_sections": [
+          "relaties"
+        ],
+        "retrieved_at": "2026-12-19T12:00:00Z",
+        "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999009",
+        "status": {
+          "beeindigd": true,
+          "einde": "2024-03-04",
+          "start": "1973-01-01"
+        },
+        "unavailable_sections": []
+      }
+    }
+  }
+}

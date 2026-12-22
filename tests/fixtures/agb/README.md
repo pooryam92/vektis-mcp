@@ -2,8 +2,8 @@
 
 Synthetic, commit-safe reductions of live pages from
 `https://www.vektis.nl/agb-register/`, observed **2026-09-12**. See
-[docs/agb-source-notes.md](../../../docs/agb-source-notes.md) for the full
-verification record (status codes, form fields, selectors).
+[docs/agb-source-notes.md](../../../docs/agb-source-notes.md) for how
+the live site behaves; selectors are in `vektis_mcp/agb/parsers.py`.
 
 Every fixture keeps the tags, classes, attributes and Dutch text labels the
 parsers key on, and drops head metadata, navigation, footers, scripts, styles and
@@ -37,6 +37,7 @@ code-table values, not personal data, and the parsers key on them.
 | File | Source observation | Synthesised / trimmed |
 | --- | --- | --- |
 | `search_form.html` | `GET /agb-register/zoeken` → 200 | Keeps `_token`, both `zorgpartijtype` radios, `agbcode`, both `zorgsoort` selects (the organisation one `hidden disabled`), `#frmKwalificaties`, `plaats`/`postcode`/`kvknummer` in `fieldset#tab2`, the `g-recaptcha-response` hidden input, both `<template>`s (including `name="kwalificaties[]"`) and the inline `const qualifications = {…}` script. Option lists cut to 2–3 zorgsoorten per side and the JSON to 2 zorgsoorten per side; token replaced. |
+| `search_form_invalid.html` | the form after a search with `plaats=Damwâld` was rejected (POST `302` back to the form), 2026-12-19 | `search_form.html` with the organisation tab checked and the source's validation state: `plaats` has class `form-control  is-invalid `, echoes the value, and its `invalid-feedback` reads "Het veld plaats bevat een ongeldig formaat."; the other inputs keep their static feedback texts. |
 | `search_results_zorgverlener.html` | search #1 (`zorgpartijtype=zorgverlener`) | 4 rows (2 active, 2 with an einddatum), heading `4 Zoekresultaten` matching the rows. Full `thead`/`tfoot` kept so the DataTables filter inputs in `tfoot` stay in the way of naive parsers. |
 | `search_results_organisatie.html` | searches #2/#3 (`onderneming,vestiging`) | 4 rows: 2 ondernemingen with plain codes, 2 vestigingen with `-` in the AGB-code column and an encoded slug href; addresses on 3 rows, one onderneming row blank+ended; heading `4 Zoekresultaten`. |
 | `search_results_empty.html` | search #6 (`agbcode=00000000`) | Only `section.js-search-results` with the `alert-info` "Jouw zoekopdracht leverde geen resultaten op…" text. No `#resultsContainer`, no heading, no table — as live. |
@@ -47,8 +48,12 @@ code-table values, not personal data, and the parsers key on them.
 | `record_vestiging.html` | `GET /agb-register/vestiging-<slug>` → 200 | Header with `-` as the displayed AGB-code (live behaviour: a vestiging page never shows its own code) and the requested URL echoed in `meta[itemprop=url]`/`og:url`; Basisregistratie with numbered `Handelsnaam 1`/`Handelsnaam 2`; Contactgegevens with one address; the parent-onderneming relation rendered **twice** as live (mobile `div.d-md-none` `card-table-card` + desktop `div.card-table-container.d-none.d-md-block` table); Bevoegdheden; `Relaties` → `Werkzaam als zorgverlener`. |
 | `record_not_found.html` | `GET /agb-register/zorgverlener-99999999` → **404** (identical for a wrong-type URL such as `onderneming-<zorgverlener code>`) | The rendered 404 body only: `h1.h3` "De pagina die je zoekt is niet gevonden" plus the site-search form. Nothing synthesised; no redirect is involved. |
 | `session_expired.html` | `POST /agb-register/zoeken/resultaten` with a stale `_token` and no cookies → **419** | Laravel's default "Page Expired" page, as observed (not reconstructed); only the inline Tailwind `<style>` block was dropped. |
+| `record_onderneming_empty_relation.html` | onderneming without zorgverleners, 2026-12-19 | The empty-state caption "Bij deze onderneming werken geen zorgverleners" (seen live), a vestiging address split by `<br>` (assumed, not captured live) and an ended onderneming relation. |
+| `blocked_606.html` | any URL from a blocked IP → **200**, 2026-12-19 | Vektis's "foutcode 606" error page, trimmed to its `main` content. |
 
-Useful invariants for tests: search fixtures parse with the legacy
-`vektis_agb.RowParser`/`parse_count`; `search_results_*` headings match their row
-counts except `search_results_capped.html` (800 vs 3, deliberately); vestiging
+Useful invariants for tests: `search_results_*` headings match their row counts
+except `search_results_capped.html` (800 vs 3, deliberately); vestiging
 slugs in the fixtures decode to the `71999xxx` codes above.
+
+`tests/mock_vektis.py` serves these files in place of Vektis for mock-mode runs
+and the wire snapshots in `tests/snapshots`.

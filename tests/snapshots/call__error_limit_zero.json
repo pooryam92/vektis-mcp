@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "Invalid arguments for agb_search_zorgverleners: limit: Input should be greater than or equal to 1",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "Organisation search needs at least one criterion: query, plaats, postcode, kvknummer, zorgsoort or kwalificaties.",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}

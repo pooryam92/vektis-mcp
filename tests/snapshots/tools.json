@@ -1,0 +1,1335 @@
+{
+  "result": {
+    "tools": [
+      {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true
+        },
+        "description": "Search the AGB-register for individual zorgverleners (huisartsen, tandartsen, fysiotherapeuten, ...).\n\nResults carry initials-only names and no address; use agb_get_record for detail sections.\nEnded records are hidden unless include_ended is true; ended_hidden counts them.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "include_ended": {
+              "default": false,
+              "description": "Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
+              "type": "boolean"
+            },
+            "kwalificaties": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Four-digit kwalificatie codes to filter on, e.g. ['0101']; several match any of them. See agb_lookup_codes."
+            },
+            "limit": {
+              "default": 25,
+              "description": "Maximum results to return, 1 to 500. There is no offset.",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "query": {
+              "description": "AGB-code or name. Digits match as a substring of the code, letters match the name.",
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "zorgsoort": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "01",
+                    "02",
+                    "03",
+                    "04",
+                    "05",
+                    "07",
+                    "08",
+                    "11",
+                    "12",
+                    "13",
+                    "14",
+                    "24",
+                    "26",
+                    "33",
+                    "44",
+                    "57",
+                    "84",
+                    "87",
+                    "88",
+                    "89",
+                    "90",
+                    "91",
+                    "93",
+                    "94",
+                    "96"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Two-digit zorgsoort code. Omit for all. 01 Huisartsen | 02 Apothekers | 03 Medisch Specialisten | 04 Fysiotherapeuten | 05 Logopedisten | 07 Oefentherapeuten | 08 Verloskundigen | 11 Tandarts - Specialisten (Mondziekten en Kaakchirurgie) | 12 Tandartsen | 13 Tandarts - Specialisten (Dento - Maxillaire Orthopedie) | 14 Bedrijfsartsen | 24 Dietisten | 26 Podotherapeuten | 33 Kraamzorg | 44 Optometristen | 57 Physician Assistant | 84 Overige Artsen | 87 Mondhygienisten | 88 Ergotherapeuten | 89 Schoonheidsspecialisten | 90 Overige therapeuten en Complementair en Aanvullende zorg | 91 Verpleegkundigen | 93 Tandtechnici / Tandprothetici | 94 Psychologische Zorgverleners | 96 Pedicuren"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        },
+        "name": "agb_search_zorgverleners",
+        "outputSchema": {
+          "properties": {
+            "applied_filters": {
+              "description": "The normalized inputs of a zorgverlener search.",
+              "properties": {
+                "include_ended": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "kwalificaties": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "query": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "zorgsoort": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                }
+              },
+              "type": "object"
+            },
+            "ended_hidden": {
+              "default": 0,
+              "description": "Rows the source returned that were dropped because their einddatum has passed and include_ended is false. Retry with include_ended=true to see them.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "has_more": {
+              "description": "More matching rows are known to exist beyond the returned limit.",
+              "type": "boolean"
+            },
+            "results": {
+              "items": {
+                "description": "Compact candidate for an exact detail lookup.",
+                "properties": {
+                  "adres": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "agbcode": {
+                    "description": "Eight digits; vestigingen decoded from the URL slug",
+                    "type": "string"
+                  },
+                  "einddatum": {
+                    "default": "",
+                    "description": "ISO date of the last registered day, else empty; a future date is announced, not yet ended",
+                    "type": "string"
+                  },
+                  "naam": {
+                    "description": "Initials-only for persons, e.g. 'A Booij'",
+                    "type": "string"
+                  },
+                  "plaats": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "postcode": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "record_type": {
+                    "enum": [
+                      "zorgverlener",
+                      "onderneming",
+                      "vestiging"
+                    ],
+                    "type": "string"
+                  },
+                  "source_url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_type",
+                  "naam",
+                  "agbcode",
+                  "source_url"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "returned_count": {
+              "description": "Number of returned results after local filtering and limit.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "source_total": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Source match count before local filtering (ended rows included); 0 when the source said there were no results, null when the page carried no count."
+            },
+            "source_truncated": {
+              "description": "Source render cap prevents inspecting all matches; narrow the search.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "results",
+            "returned_count",
+            "applied_filters",
+            "has_more",
+            "source_truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Search zorgverleners"
+      },
+      {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true
+        },
+        "description": "Search the AGB-register for ondernemingen (businesses) and vestigingen (locations).\n\nRequire at least one non-empty query, location, KvK, zorgsoort or kwalificatie criterion.\nResults include record_type and an address when available, but no KvK-nummer,\ntelefoon or e-mail: read those with agb_get_record (KvK-nummer is in the\nerkenningen section as 'Inschrijving handelsregister'; telefoon and e-mail in contact).\nA practice is often listed twice, as onderneming and as vestiging, so results and\nsource_total count records, not practices.\nEnded records are hidden unless include_ended is true; ended_hidden counts them.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "include_ended": {
+              "default": false,
+              "description": "Keep records whose einddatum has passed. When false, ended matches are dropped and counted in ended_hidden; a future einddatum is still active and always kept.",
+              "type": "boolean"
+            },
+            "kvknummer": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,12}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "KvK-nummer to filter on, 1 to 12 digits, e.g. '12345678'. Substring match."
+            },
+            "kwalificaties": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Four-digit kwalificatie codes to filter on, e.g. ['0100']; several match any of them. See agb_lookup_codes."
+            },
+            "limit": {
+              "default": 25,
+              "description": "Maximum results to return, 1 to 500. There is no offset.",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "plaats": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "City name, matched as a case-insensitive substring: 'Assen' also matches Sassenheim, Wassenaar and Assendelft. Use postcode for a precise area, or check plaats in the results. Vektis rejects apostrophes, hyphens and accents, and stores official names: search 'Hertogenbosch' for 's-Hertogenbosch, 'Leur' for Etten-Leur, 'Gravenhage' for Den Haag."
+            },
+            "postcode": {
+              "anyOf": [
+                {
+                  "pattern": "^[1-9][0-9]{3}\\s?([A-Za-z]{2})?$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Postcode prefix: four digits, optionally followed by two letters, e.g. '9403' or '9403AA'."
+            },
+            "query": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "AGB-code or name. Digits match as a substring of the code, letters match the name. May be omitted when filtering on plaats, postcode or kvknummer."
+            },
+            "zorgsoort": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "01",
+                    "02",
+                    "03",
+                    "04",
+                    "05",
+                    "06",
+                    "07",
+                    "08",
+                    "11",
+                    "12",
+                    "13",
+                    "14",
+                    "17",
+                    "18",
+                    "19",
+                    "20",
+                    "21",
+                    "22",
+                    "23",
+                    "24",
+                    "25",
+                    "26",
+                    "30",
+                    "31",
+                    "32",
+                    "33",
+                    "34",
+                    "35",
+                    "36",
+                    "37",
+                    "38",
+                    "39",
+                    "40",
+                    "41",
+                    "42",
+                    "43",
+                    "44",
+                    "45",
+                    "46",
+                    "47",
+                    "48",
+                    "49",
+                    "50",
+                    "51",
+                    "52",
+                    "53",
+                    "54",
+                    "56",
+                    "58",
+                    "60",
+                    "61",
+                    "65",
+                    "66",
+                    "67",
+                    "70",
+                    "72",
+                    "73",
+                    "74",
+                    "75",
+                    "76",
+                    "78",
+                    "79",
+                    "84",
+                    "85",
+                    "87",
+                    "88",
+                    "89",
+                    "90",
+                    "91",
+                    "93",
+                    "94",
+                    "96",
+                    "98"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Two-digit zorgsoort code. Omit for all. Dentist practices are split over 12 and 38: search both. 01 Huisartsen | 02 Apothekers | 03 Medisch Specialisten | 04 Fysiotherapeuten | 05 Logopedisten | 06 Ziekenhuizen | 07 Oefentherapeuten | 08 Verloskundigen | 11 Tandarts - Specialisten (Mondziekten en Kaakchirurgie) | 12 Tandartsen | 13 Tandarts - Specialisten (Dento-Maxillaire Orthopedie) | 14 Bedrijfsartsen | 17 Rechtspersonen | 18 Dialyse Centra | 19 Audiologische Centra | 20 Radiotherapeutische Centra | 21 Dienstenstructuren (ANW-Diensten) | 22 Zelfstandige Behandelcentra | 23 Instellingen voor Revalidatiedagbehandeling | 24 Dietisten | 25 Instellingen voor Psychiatrische Deeltijdbehandeling | 26 Podotherapeuten | 30 Instellingen voor Verstandelijk Gehandicapten | 31 Bloedbanken | 32 GGD | 33 Kraamzorg | 34 Trombosediensten | 35 Instellingen voor Visueel Gehandicapten | 36 Ambulancediensten | 37 Gezondheidscentra | 38 Tandheelkundige Centra | 39 Instellingen voor Jeugdtandverzorging | 40 Instellingen voor Auditief Gehandicapten | 41 ZZP-ers in wijkverpleging/ PGB aanbieders / Beheerstichtingen | 42 Verzorgingshuizen | 43 Beheerstichtingen Verzorgingstehuizen | 44 Optometristen | 45 Verpleeginrichtingen voor Somatische Ziekten | 46 Verpleeginrichtingen voor Psycho-Geriatrische Patienten | 47 Gecombineerde Verpleeginrichtingen | 48 Overige Instellingen | 49 Abortusklinieken | 50 Laboratoria(Huisartsenlab./Gemeensch.Lab/Gemeensch Apoth+Lab | 51 Klinisch-Genetische Centra | 52 Eurotransplant | 53 Diverse Samenwerkingsverbanden | 54 GGZ Instellingen (PUK/PAAZ) | 56 Consultatiebureaus voor Alcohol en Drugs | 58 Centrale Post Ambulancediensten - CPA | 60 Instellingen voor Dagverpleging voor Ouderen | 61 Beheerstichtingen Dagverblijven | 65 Gezinsvervangende Tehuizen | 66 Koepels en Beheerstichtingen WLZ | 67 Netwerk organisaties | 70 Kinderdagverblijven | 72 RIBW | 73 WLZ Gecombineerd | 74 Arbodiensten | 75 Thuiszorginstellingen | 76 Leveranciers Hulpmiddelen | 78 Sociaal Pedagogische Diensten | 79 RIAGG | 84 Overige Artsen | 85 Taxivervoerders | 87 Mondhygienisten | 88 Ergotherapeuten | 89 Schoonheidsspecialisten | 90 Overige therapeuten en Complementair en Aanvullende zorg | 91 Verpleegkundigen | 93 Tandtechnici / Tandprothetici | 94 Psychologische Zorgverleners | 96 Pedicuren | 98 Declaranten/Servicebureaus/Zorgverzekeraars"
+            }
+          },
+          "type": "object"
+        },
+        "name": "agb_search_organisaties",
+        "outputSchema": {
+          "properties": {
+            "applied_filters": {
+              "description": "The normalized inputs of an organisation search, location fields included.",
+              "properties": {
+                "include_ended": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "kvknummer": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "kwalificaties": {
+                  "anyOf": [
+                    {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "plaats": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "postcode": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "query": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                },
+                "zorgsoort": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null
+                }
+              },
+              "type": "object"
+            },
+            "ended_hidden": {
+              "default": 0,
+              "description": "Rows the source returned that were dropped because their einddatum has passed and include_ended is false. Retry with include_ended=true to see them.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "has_more": {
+              "description": "More matching rows are known to exist beyond the returned limit.",
+              "type": "boolean"
+            },
+            "results": {
+              "items": {
+                "description": "Compact candidate for an exact detail lookup.",
+                "properties": {
+                  "adres": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "agbcode": {
+                    "description": "Eight digits; vestigingen decoded from the URL slug",
+                    "type": "string"
+                  },
+                  "einddatum": {
+                    "default": "",
+                    "description": "ISO date of the last registered day, else empty; a future date is announced, not yet ended",
+                    "type": "string"
+                  },
+                  "naam": {
+                    "description": "Initials-only for persons, e.g. 'A Booij'",
+                    "type": "string"
+                  },
+                  "plaats": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "postcode": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "record_type": {
+                    "enum": [
+                      "zorgverlener",
+                      "onderneming",
+                      "vestiging"
+                    ],
+                    "type": "string"
+                  },
+                  "source_url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_type",
+                  "naam",
+                  "agbcode",
+                  "source_url"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "returned_count": {
+              "description": "Number of returned results after local filtering and limit.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "source_total": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Source match count before local filtering (ended rows included); 0 when the source said there were no results, null when the page carried no count."
+            },
+            "source_truncated": {
+              "description": "Source render cap prevents inspecting all matches; narrow the search.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "results",
+            "returned_count",
+            "applied_filters",
+            "has_more",
+            "source_truncated"
+          ],
+          "type": "object"
+        },
+        "title": "Search organisaties"
+      },
+      {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "idempotentHint": true,
+          "openWorldHint": true,
+          "readOnlyHint": true
+        },
+        "description": "Retrieve one exact AGB registration, preserving leading zeros.\n\nReturn found, not_found or ambiguous. For ambiguous, return candidates to retry\nwith record_type. A found record includes identity, status, source_url and\nretrieved_at. Request sections for more: contact for telefoon, e-mail and\naddresses; erkenningen for the KvK-nummer ('Inschrijving handelsregister') and\nBIG-nummer; relaties for who works where. Source failures are tool errors,\nnever not_found responses; a parse_error that names one section can be\navoided by retrying without that section.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "agbcode": {
+              "description": "Eight-digit AGB-code, leading zeros included, e.g. '01000451'.",
+              "pattern": "^[0-9]{8}$",
+              "type": "string"
+            },
+            "record_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "zorgverlener",
+                    "onderneming",
+                    "vestiging"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "zorgverlener (person), onderneming (business) or vestiging (location). Pass the type from search. If omitted, return alternatives when ambiguous; never choose the first match."
+            },
+            "sections": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "basisregistratie",
+                      "contact",
+                      "kwalificaties",
+                      "erkenningen",
+                      "relaties"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Detail sections to include. basisregistratie: naam, handelsnamen, geboortenaam, geslacht, academische titel. contact: addresses, telefoon and e-mail; ondernemingen and vestigingen only, always unavailable for zorgverleners. kwalificaties: four-digit kwalificatie codes with start and einde. erkenningen: BIG-registratie (BIG-nummer), 'Inschrijving handelsregister' (the KvK-nummer, in nummer) and WTZA meldplicht. relaties: linked zorgverleners, vestigingen and ondernemingen, plus the parent onderneming of a vestiging. Omitted means basisregistratie and kwalificaties; [] means identity and status only. All sections come from the same page, so asking for more costs no extra requests."
+            }
+          },
+          "required": [
+            "agbcode"
+          ],
+          "type": "object"
+        },
+        "name": "agb_get_record",
+        "outputSchema": {
+          "properties": {
+            "candidates": {
+              "description": "Alternatives for an ambiguous lookup; retry with record_type.",
+              "items": {
+                "description": "Compact candidate for an exact detail lookup.",
+                "properties": {
+                  "adres": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "agbcode": {
+                    "description": "Eight digits; vestigingen decoded from the URL slug",
+                    "type": "string"
+                  },
+                  "einddatum": {
+                    "default": "",
+                    "description": "ISO date of the last registered day, else empty; a future date is announced, not yet ended",
+                    "type": "string"
+                  },
+                  "naam": {
+                    "description": "Initials-only for persons, e.g. 'A Booij'",
+                    "type": "string"
+                  },
+                  "plaats": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "postcode": {
+                    "default": "",
+                    "type": "string"
+                  },
+                  "record_type": {
+                    "enum": [
+                      "zorgverlener",
+                      "onderneming",
+                      "vestiging"
+                    ],
+                    "type": "string"
+                  },
+                  "source_url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_type",
+                  "naam",
+                  "agbcode",
+                  "source_url"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "outcome": {
+              "enum": [
+                "found",
+                "not_found",
+                "ambiguous"
+              ],
+              "type": "string"
+            },
+            "record": {
+              "anyOf": [
+                {
+                  "properties": {
+                    "agbcode": {
+                      "type": "string"
+                    },
+                    "basisregistratie": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "academische_titel": {
+                              "default": "",
+                              "type": "string"
+                            },
+                            "geboortenaam": {
+                              "default": "",
+                              "type": "string"
+                            },
+                            "geslacht": {
+                              "default": "",
+                              "type": "string"
+                            },
+                            "handelsnamen": {
+                              "default": [],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "naam": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "naam"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "contact": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "adressen": {
+                              "default": [],
+                              "items": {
+                                "properties": {
+                                  "land": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "plaats": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "postcode": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "provincie": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "soort": {
+                                    "description": "'Bezoekadres' or 'Correspondentieadres'",
+                                    "type": "string"
+                                  },
+                                  "straat": {
+                                    "default": "",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "soort"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "email": {
+                              "default": "",
+                              "type": "string"
+                            },
+                            "telefoon": {
+                              "default": "",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "erkenningen": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "properties": {
+                              "einde": {
+                                "default": "",
+                                "type": "string"
+                              },
+                              "naam": {
+                                "description": "e.g. 'RIBIZ Artsen huisartsgeneeskunde', 'Inschrijving handelsregister', 'WTZA meldplicht'",
+                                "type": "string"
+                              },
+                              "nummer": {
+                                "default": "",
+                                "description": "KvK- or BIG-nummer when the erkenning carries one",
+                                "type": "string"
+                              },
+                              "start": {
+                                "default": "",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "naam"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "kwalificaties": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "properties": {
+                              "code": {
+                                "description": "e.g. '0101' (Huisarts) or '0100' (Huisartsenpraktijk)",
+                                "type": "string"
+                              },
+                              "einde": {
+                                "default": "",
+                                "type": "string"
+                              },
+                              "naam": {
+                                "type": "string"
+                              },
+                              "start": {
+                                "default": "",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "naam"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "naam": {
+                      "type": "string"
+                    },
+                    "record_type": {
+                      "enum": [
+                        "zorgverlener",
+                        "onderneming",
+                        "vestiging"
+                      ],
+                      "type": "string"
+                    },
+                    "relaties": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "arbeidsrelaties": {
+                              "default": [],
+                              "items": {
+                                "properties": {
+                                  "adres": {
+                                    "default": "",
+                                    "description": "Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere",
+                                    "type": "string"
+                                  },
+                                  "agbcode": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "beeindigd": {
+                                    "default": false,
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
+                                    "type": "boolean"
+                                  },
+                                  "einde": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "naam": {
+                                    "type": "string"
+                                  },
+                                  "rol": {
+                                    "default": "",
+                                    "description": "Rol / zorgaanbod / type column, whichever the table has",
+                                    "type": "string"
+                                  },
+                                  "start": {
+                                    "default": "",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "naam"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "onderneming": {
+                              "anyOf": [
+                                {
+                                  "properties": {
+                                    "adres": {
+                                      "default": "",
+                                      "description": "Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere",
+                                      "type": "string"
+                                    },
+                                    "agbcode": {
+                                      "default": "",
+                                      "type": "string"
+                                    },
+                                    "beeindigd": {
+                                      "default": false,
+                                      "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
+                                      "type": "boolean"
+                                    },
+                                    "einde": {
+                                      "default": "",
+                                      "type": "string"
+                                    },
+                                    "naam": {
+                                      "type": "string"
+                                    },
+                                    "rol": {
+                                      "default": "",
+                                      "description": "Rol / zorgaanbod / type column, whichever the table has",
+                                      "type": "string"
+                                    },
+                                    "start": {
+                                      "default": "",
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "naam"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "For a vestiging: the onderneming it belongs to on the retrieval date (an announced successor is listed only once it starts)"
+                            },
+                            "ondernemingen": {
+                              "default": [],
+                              "items": {
+                                "properties": {
+                                  "adres": {
+                                    "default": "",
+                                    "description": "Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere",
+                                    "type": "string"
+                                  },
+                                  "agbcode": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "beeindigd": {
+                                    "default": false,
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
+                                    "type": "boolean"
+                                  },
+                                  "einde": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "naam": {
+                                    "type": "string"
+                                  },
+                                  "rol": {
+                                    "default": "",
+                                    "description": "Rol / zorgaanbod / type column, whichever the table has",
+                                    "type": "string"
+                                  },
+                                  "start": {
+                                    "default": "",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "naam"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "vestigingen": {
+                              "default": [],
+                              "items": {
+                                "properties": {
+                                  "adres": {
+                                    "default": "",
+                                    "description": "Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere",
+                                    "type": "string"
+                                  },
+                                  "agbcode": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "beeindigd": {
+                                    "default": false,
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
+                                    "type": "boolean"
+                                  },
+                                  "einde": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "naam": {
+                                    "type": "string"
+                                  },
+                                  "rol": {
+                                    "default": "",
+                                    "description": "Rol / zorgaanbod / type column, whichever the table has",
+                                    "type": "string"
+                                  },
+                                  "start": {
+                                    "default": "",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "naam"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "zorgverleners": {
+                              "default": [],
+                              "items": {
+                                "properties": {
+                                  "adres": {
+                                    "default": "",
+                                    "description": "Only on an onderneming's vestigingen, as 'straat, postcode plaats'; empty elsewhere",
+                                    "type": "string"
+                                  },
+                                  "agbcode": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "beeindigd": {
+                                    "default": false,
+                                    "description": "True when einde is before the (Dutch) date it was retrieved; einde is the last day the relation holds. Ended relations are listed alongside active ones.",
+                                    "type": "boolean"
+                                  },
+                                  "einde": {
+                                    "default": "",
+                                    "type": "string"
+                                  },
+                                  "naam": {
+                                    "type": "string"
+                                  },
+                                  "rol": {
+                                    "default": "",
+                                    "description": "Rol / zorgaanbod / type column, whichever the table has",
+                                    "type": "string"
+                                  },
+                                  "start": {
+                                    "default": "",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "naam"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "requested_sections": {
+                      "items": {
+                        "enum": [
+                          "basisregistratie",
+                          "contact",
+                          "kwalificaties",
+                          "erkenningen",
+                          "relaties"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "retrieved_at": {
+                      "description": "Time the source was fetched, with timezone; not the registry update time.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "source_url": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "properties": {
+                        "beeindigd": {
+                          "description": "True when the page says 'Deze AGB-code is beëindigd'",
+                          "type": "boolean"
+                        },
+                        "einde": {
+                          "default": "",
+                          "type": "string"
+                        },
+                        "start": {
+                          "default": "",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "beeindigd"
+                      ],
+                      "type": "object"
+                    },
+                    "unavailable_sections": {
+                      "description": "Requested sections with a known expected absence (contact on individual providers). Unexpected missing sections are parse errors. Empty lists in available sections mean no entries.",
+                      "items": {
+                        "enum": [
+                          "basisregistratie",
+                          "contact",
+                          "kwalificaties",
+                          "erkenningen",
+                          "relaties"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "record_type",
+                    "agbcode",
+                    "source_url",
+                    "retrieved_at",
+                    "status",
+                    "naam",
+                    "requested_sections"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "type": "object"
+        },
+        "title": "Get AGB record"
+      },
+      {
+        "_meta": {
+          "fastmcp": {
+            "tags": []
+          }
+        },
+        "annotations": {
+          "idempotentHint": true,
+          "openWorldHint": false,
+          "readOnlyHint": true
+        },
+        "description": "Discover zorgsoort and kwalificatie filter codes and labels.\n\nWithout filters, list zorgsoorten. With zorgsoort, list its kwalificaties.\nWith query alone, search both levels. With both, search kwalificaties under\nthat zorgsoort. Each kwalificatie includes its parent_code. Unknown parents\nare input errors; an unmatched query returns an empty results list.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entity_kind": {
+              "description": "zorgverlener for people or organisatie for businesses and locations.",
+              "enum": [
+                "zorgverlener",
+                "organisatie"
+              ],
+              "type": "string"
+            },
+            "query": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional code or label substring, matched case-insensitively. Return all matches; never guess an ambiguous label."
+            },
+            "zorgsoort": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{2}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional two-digit parent zorgsoort code."
+            }
+          },
+          "required": [
+            "entity_kind"
+          ],
+          "type": "object"
+        },
+        "name": "agb_lookup_codes",
+        "outputSchema": {
+          "properties": {
+            "entity_kind": {
+              "enum": [
+                "zorgverlener",
+                "organisatie"
+              ],
+              "type": "string"
+            },
+            "results": {
+              "items": {
+                "properties": {
+                  "code": {
+                    "description": "Two-digit zorgsoort or four-digit kwalificatie code; preserve leading zeros.",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "enum": [
+                      "zorgsoort",
+                      "kwalificatie"
+                    ],
+                    "type": "string"
+                  },
+                  "naam": {
+                    "type": "string"
+                  },
+                  "parent_code": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Parent zorgsoort for a kwalificatie; null for a zorgsoort."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "code",
+                  "naam"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "entity_kind",
+            "results"
+          ],
+          "type": "object"
+        },
+        "title": "Look up filter codes"
+      }
+    ]
+  }
+}

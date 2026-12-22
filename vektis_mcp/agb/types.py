@@ -1,5 +1,3 @@
-"""Internal value objects passed between the client, the parsers and the service."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,7 +8,7 @@ from ..models import RecordType, SearchResult, Side
 
 @dataclass(frozen=True)
 class SearchCriteria:
-    """Normalized, validated search inputs. Location fields are organisatie-only."""
+    """Location fields are organisatie-only."""
 
     side: Side
     query: str | None = None
@@ -24,8 +22,6 @@ class SearchCriteria:
 
 @dataclass(frozen=True)
 class SourcePage:
-    """One fetched page: its HTML, the URL it ended on, and when it was fetched."""
-
     html: str
     url: str
     fetched_at: datetime
@@ -34,8 +30,6 @@ class SourcePage:
 
 @dataclass(frozen=True)
 class ParsedSearchPage:
-    """Parsed search results plus the evidence needed to judge completeness."""
-
     rows: list[SearchResult]
     source_total: int | None
     raw_row_count: int
@@ -45,8 +39,6 @@ class ParsedSearchPage:
 
 @dataclass(frozen=True)
 class RecordIdentity:
-    """Identity read off a detail page, checked against what was requested."""
-
     record_type: RecordType
     agbcode: str
     naam: str

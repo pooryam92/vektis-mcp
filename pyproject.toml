@@ -1,11 +1,11 @@
 [project]
 name = "vektis-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "MCP server for the public Vektis AGB-register of Dutch healthcare providers"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Poorya", email = "poorya922@gmail.com" }]
+authors = [{ name = "Poorya" }]
 requires-python = ">=3.12"
 keywords = ["mcp", "model-context-protocol", "vektis", "agb", "agb-register", "zorg", "healthcare", "netherlands"]
 classifiers = [
@@ -22,11 +22,11 @@ classifiers = [
 ]
 dependencies = [
     "anyio>=4",
+    "fastmcp>=4.2.10,<5",
     "httpx>=0.28.1",
-    "mcp>=1.10,<2",
     "pydantic>=2.13.5",
     "selectolax>=1,<2",
-    "uvicorn>=0.30",
+    "tzdata>=2026.6",
 ]
 
 [project.urls]
@@ -50,9 +50,18 @@ include = ["vektis_mcp/data/*.json"]
 dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# Field(...) defaults are how FastMCP reads parameter metadata.
+ignore = ["B008"]

@@ -1,0 +1,80 @@
+{
+  "result": {
+    "content": [
+      {
+        "text_json": {
+          "applied_filters": {
+            "include_ended": false,
+            "kwalificaties": null,
+            "query": "01999",
+            "zorgsoort": null
+          },
+          "ended_hidden": 2,
+          "has_more": false,
+          "results": [
+            {
+              "adres": "",
+              "agbcode": "01999001",
+              "einddatum": "",
+              "naam": "A Testpersoon",
+              "plaats": "",
+              "postcode": "",
+              "record_type": "zorgverlener",
+              "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001"
+            },
+            {
+              "adres": "",
+              "agbcode": "01999002",
+              "einddatum": "",
+              "naam": "B Testpersoon",
+              "plaats": "",
+              "postcode": "",
+              "record_type": "zorgverlener",
+              "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999002"
+            }
+          ],
+          "returned_count": 2,
+          "source_total": 4,
+          "source_truncated": false
+        },
+        "type": "text"
+      }
+    ],
+    "isError": false,
+    "structuredContent": {
+      "applied_filters": {
+        "include_ended": false,
+        "kwalificaties": null,
+        "query": "01999",
+        "zorgsoort": null
+      },
+      "ended_hidden": 2,
+      "has_more": false,
+      "results": [
+        {
+          "adres": "",
+          "agbcode": "01999001",
+          "einddatum": "",
+          "naam": "A Testpersoon",
+          "plaats": "",
+          "postcode": "",
+          "record_type": "zorgverlener",
+          "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999001"
+        },
+        {
+          "adres": "",
+          "agbcode": "01999002",
+          "einddatum": "",
+          "naam": "B Testpersoon",
+          "plaats": "",
+          "postcode": "",
+          "record_type": "zorgverlener",
+          "source_url": "https://www.vektis.nl/agb-register/zorgverlener-01999002"
+        }
+      ],
+      "returned_count": 2,
+      "source_total": 4,
+      "source_truncated": false
+    }
+  }
+}

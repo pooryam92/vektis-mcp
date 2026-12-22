@@ -1,0 +1,11 @@
+{
+  "result": {
+    "content": [
+      {
+        "text": "parse_error: not a recognized AGB detail page",
+        "type": "text"
+      }
+    ],
+    "isError": true
+  }
+}
