@@ -35,7 +35,7 @@ prefix.
 
 | Prefix | Meaning |
 | --- | --- |
-| `source_unavailable:` | Network failure, timeout, exhausted retries, the deadline, or this machine's own request limit (the message says how long to wait) |
+| `source_unavailable:` | Network failure, timeout, exhausted retries, the deadline, or too many requests already waiting on this machine (the message says how long to wait) |
 | `source_blocked:` | The source answered 403, a challenge page, or Vektis's "foutcode 606" page (HTTP 200 to a blocked IP). Never retried; for 30 minutes after it, calls get this error without a request being sent. |
 | `parse_error:` | The page was fetched but not understood, or its identity did not match. In `agb_get_record` it names the failing section; retry without that section to read the rest. |
 

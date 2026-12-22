@@ -2,7 +2,7 @@
 
 Each stdio client starts its own server, so a per-process pacer multiplies the
 request rate by the number of clients. This pacer keeps its schedule in one
-small locked file: recent request times and, after a block, the time until which
+small locked file: the last request time and, after a block, the time until which
 nobody sends anything. The file holds timestamps only, never what was looked up.
 """
 
@@ -17,7 +17,7 @@ import os
 import sys
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
@@ -26,14 +26,13 @@ from .pacing import Clock, Pacer, Sleep
 
 logger = logging.getLogger("vektis_mcp.agb.pacing")
 
-#: At most this many requests in any window, over all processes together.
-WINDOW_SECONDS = 600.0
-MAX_REQUESTS_PER_WINDOW = 60
 #: How long every process stays silent after Vektis blocked one of them.
 BLOCK_PAUSE_SECONDS = 1800.0
 #: The file is held for milliseconds; past this something is wrong with it.
 LOCK_TIMEOUT_SECONDS = 2.0
 LOCK_POLL_SECONDS = 0.01
+#: A stored time further ahead than this means the system clock was set back.
+MAX_AHEAD_SECONDS = 600.0
 
 
 def default_state_path() -> Path:
@@ -51,7 +50,7 @@ def default_state_path() -> Path:
 class _State:
     """Wall-clock times, comparable between processes."""
 
-    starts: list[float] = field(default_factory=list)
+    last_start: float = 0.0
     paused_until: float = 0.0
 
 
@@ -82,19 +81,14 @@ class SharedPacer(Pacer):
         async with self._locked_state() as state:
             now = self._wall_clock()
             self._raise_if_paused(state, now)
-            slot = now
-            if state.starts:
-                slot = max(slot, state.starts[-1] + self.interval_seconds)
-            if len(state.starts) >= MAX_REQUESTS_PER_WINDOW:
-                slot = max(slot, state.starts[-MAX_REQUESTS_PER_WINDOW] + WINDOW_SECONDS)
+            slot = max(now, state.last_start + self.interval_seconds)
             delay = slot - now
             if delay >= budget:
                 raise SourceUnavailable(
-                    f"this machine has reached its own request limit for Vektis "
-                    f"({MAX_REQUESTS_PER_WINDOW} requests per {WINDOW_SECONDS / 60:.0f} minutes, "
-                    f"{self.interval_seconds:g}s apart); try again in {math.ceil(delay)} seconds"
+                    f"too many requests to Vektis are already waiting on this machine "
+                    f"(sent {self.interval_seconds:g}s apart); try again in {math.ceil(delay)} seconds"
                 )
-            state.starts.append(slot)
+            state.last_start = slot
         if delay > 0:
             await self.sleep(delay)
             # Another request may have been blocked while this one waited.
@@ -189,7 +183,7 @@ def _read(handle: IO[bytes]) -> _State:
     handle.seek(0)
     try:
         raw = json.loads(handle.read())
-        state = _State(sorted(float(start) for start in raw["starts"]), float(raw["paused_until"]))
+        state = _State(float(raw["last_start"]), float(raw["paused_until"]))
     except (ValueError, KeyError, TypeError):
         return _State()
     return state
@@ -197,13 +191,14 @@ def _read(handle: IO[bytes]) -> _State:
 
 def _write(handle: IO[bytes], state: _State) -> None:
     handle.seek(0)
-    handle.write(json.dumps({"starts": state.starts, "paused_until": state.paused_until}).encode())
+    handle.write(json.dumps({"last_start": state.last_start, "paused_until": state.paused_until}).encode())
     handle.truncate()
     handle.flush()
 
 
 def _prune(state: _State, now: float) -> None:
-    """Drop old times, and times too far ahead to be real (the system clock was set back)."""
-    state.starts = [start for start in state.starts if now - WINDOW_SECONDS < start < now + WINDOW_SECONDS]
+    """Drop a pause that is over, and times too far ahead to be real (the system clock was set back)."""
+    if state.last_start > now + MAX_AHEAD_SECONDS:
+        state.last_start = 0.0
     if not now < state.paused_until <= now + BLOCK_PAUSE_SECONDS:
         state.paused_until = 0.0

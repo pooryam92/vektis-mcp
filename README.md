@@ -13,11 +13,11 @@ registrations. No API key, no account.
 > Unofficial. This project is not affiliated with or endorsed by Vektis. Every
 > tool call reads the public register live; nothing is stored.
 
-**Voor Nederlandse gebruikers:** zoek zorgverleners, ondernemingen en vestigingen
-in het AGB-register vanuit Claude, Cursor of een andere MCP-client. Stel vragen
-in het Nederlands; de veldnamen in de antwoorden zijn dezelfde als op vektis.nl.
-De stappen voor Claude en Codex vind je in het Nederlands via
-[de pagina van Vektis MCP op Qontex](https://qontex.nl/uitbreiding/vektis-mcp).
+**Voor Nederlandse gebruikers:** met
+[Vektis MCP](https://qontex.nl/uitbreiding/vektis-mcp) zoek je zorgverleners,
+ondernemingen en vestigingen in het AGB-register vanuit Claude, Cursor of een
+andere MCP-client. Stel vragen in het Nederlands; de veldnamen in de antwoorden
+zijn dezelfde als op vektis.nl.
 
 ## What you get
 
@@ -47,9 +47,7 @@ would. Each search or record probe opens a fresh, short-lived HTTP session
 one machine share a single pace, one request per second by default,
 and transient failures are retried with backoff within a fixed deadline per
 search or probe. Parsers turn the HTML into typed results and fail loudly on
-pages they do not recognize. When Vektis blocks an IP (its "foutcode 606" page),
-the server reports `source_blocked` and pauses for 30 minutes. Details are in
-[docs/architecture.md](docs/architecture.md).
+pages they do not recognize. Details are in [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -57,11 +55,8 @@ You need [uv](https://docs.astral.sh/uv/), [git](https://git-scm.com/) and
 internet access. The package is not on PyPI yet, so `uvx` installs it straight
 from GitHub; the first start takes about 20 seconds while uv builds it.
 
-New to adding a local MCP server? Qontex has step-by-step guides for
-[Claude](https://qontex.nl/en/handleidingen/claude/server-op-je-computer) and
-[Codex](https://qontex.nl/en/handleidingen/chatgpt/server-op-je-computer).
-
-**Claude Desktop**: add to `claude_desktop_config.json` and restart.
+**Claude Desktop** ([step-by-step guide](https://qontex.nl/en/handleidingen/claude/server-op-je-computer)): add to
+`claude_desktop_config.json` and restart.
 
 ```json
 {
@@ -84,7 +79,7 @@ claude mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp 
 
 | Client | Setup |
 | --- | --- |
-| Codex CLI | `codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` |
+| Codex CLI ([guide](https://qontex.nl/en/handleidingen/chatgpt/server-op-je-computer)) | `codex mcp add vektis -- uvx --from git+https://github.com/pooryam92/vektis-mcp vektis-mcp` |
 | Cursor | The same `mcpServers` block as Claude Desktop, in `~/.cursor/mcp.json` |
 | ChatGPT | Connects to remote servers only. Run the server over HTTP (below) behind a public HTTPS URL or a Secure MCP Tunnel, then add it under **Plugins → Add custom MCP server**. |
 
@@ -192,11 +187,10 @@ and never contain tool arguments.
   as `parse_error` tool errors, never as empty results.
 - Vektis blocks an IP that sends too many requests, reported as a
   `source_blocked` error. To avoid that, all servers you run on one machine
-  share one pace and at most 60 requests per 10 minutes, and after a block they
-  all stay silent for 30 minutes. The shared times are in `vektis-mcp/pacing.json`
-  in your cache folder (`~/.cache` on Linux, `~/Library/Caches` on macOS,
-  `%LOCALAPPDATA%` on Windows). Other machines and containers on the same IP are
-  not counted.
+  share one pace, and after a block they all stay silent for 30 minutes. The
+  shared times are in `vektis-mcp/pacing.json` in your cache folder (`~/.cache`
+  on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows). Other
+  machines and containers on the same IP are not counted.
 - The register contains names and contact details of care professionals. Use
   the data within Vektis's terms of use and applicable privacy law.
 - Only the AGB-register is covered today. Other public Vektis sources are listed
@@ -233,8 +227,3 @@ How the server is built is described in
 
 MIT for the code, see [LICENSE](LICENSE). The register data belongs to Vektis
 and is subject to the terms of use on vektis.nl.
-
-## See also
-
-Vektis MCP is [listed on Qontex](https://qontex.nl/en/uitbreiding/vektis-mcp),
-where you can find more Dutch extensions for Claude and ChatGPT.

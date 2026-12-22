@@ -159,13 +159,13 @@ bundled JSON, extracted from the search form's inline qualification table.
 ## Pacing, retries, errors
 
 - **Pacer**: one schedule for all server processes of a user on a machine, since
-  every stdio client starts its own process. `SharedPacer` keeps recent request
-  times in `pacing.json` in the user's cache folder (timestamps only). A caller
+  every stdio client starts its own process. `SharedPacer` keeps the last request
+  time in `pacing.json` in the user's cache folder (timestamps only). A caller
   claims the next slot under a file lock and sleeps without it, so a slow
-  response never blocks others. Slots are at least the interval apart and at most
-  60 per 10 minutes; a slot that would fall past the deadline is refused at once
-  as `SourceUnavailable`. Applies to every request, including redirects and
-  probes. If the file cannot be used, the same limits hold per process.
+  response never blocks others. Slots are at least the interval apart; a slot
+  that would fall past the deadline is refused at once as `SourceUnavailable`.
+  Applies to every request, including redirects and probes. If the file cannot be
+  used, the same limits hold per process.
 - **Transactions**: every search or fetch opens its own `httpx.AsyncClient` with
   `follow_redirects=False`, closed on success, failure and cancellation. Cookies
   and the CSRF token never outlive the call. Redirects are followed by hand, at
